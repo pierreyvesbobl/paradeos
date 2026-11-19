@@ -155,6 +155,7 @@ export function NotesGrid({ items, columns = 3 }: Props) {
                   subjectType={item.subjectType}
                   subjectId={item.subjectId}
                   subjectPill={item.subjectPill}
+                  canDelete={item.canDelete}
                 />
               </div>
             </li>

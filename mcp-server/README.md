@@ -123,6 +123,10 @@ préférence pour OAuth.
   (≤ 500, `segmentIds` de `list_claude_activity`) : bornes et projet, même
   règles ; un segment en cours est réécrit par le mod au prochain envoi
 - `add_note` — polymorphique (project/contact/etc.)
+- `update_note` — patch partiel (titre, contenu, type, sujet, date) ; auteur
+  ou admin seulement, les mentions ne sont pas réindexées
+- `delete_note` — suppression définitive en deux temps : aperçu sans
+  `confirm`, suppression (pièces jointes comprises) avec `confirm=true`
 - `create_meeting` — réunion depuis un transcript collé (+ participants)
 - `set_meeting_transcript` — pose / complète le transcript d'une réunion
   existante (`mode` replace|append ; écraser exige `confirmed`)

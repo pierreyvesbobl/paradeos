@@ -35,7 +35,7 @@ export function DeleteNoteButton({ noteId, label }: { noteId: string; label?: st
       <Button
         size="icon"
         variant="ghost"
-        className="size-7 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+        className="size-7 text-muted-foreground hover:text-destructive"
         aria-label="Supprimer la note"
         title="Supprimer"
         disabled={pending}

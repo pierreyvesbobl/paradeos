@@ -66,6 +66,8 @@ import {
   deleteContactSchema,
   deleteEntity,
   deleteEntitySchema,
+  deleteNote,
+  deleteNoteSchema,
   generateNextCoworkingInvoice,
   generateNextCoworkingInvoiceSchema,
   getCoworkingContract,
@@ -137,6 +139,8 @@ import {
   updateCoworkingInvoiceSchema,
   updateEntity,
   updateEntitySchema,
+  updateNote,
+  updateNoteSchema,
   updateProject,
   updateProjectSchema,
   updateTimeEntries,
@@ -429,6 +433,21 @@ const TOOL_REGISTRY: Record<
     description: "Détail complet d'une note par id (contenu intégral + auteur + sujet).",
     schema: getNoteSchema,
     handler: (a) => getNote(a as never),
+  },
+  update_note: {
+    write: true,
+    description:
+      "Modifie une note existante (patch partiel : title, content, kind, subjectType+subjectId pour la déplacer, occurredAt ISO). `title: null` efface le titre. Seul l'auteur de la note, ou un admin, peut la modifier. Renvoie la note mise à jour.",
+    schema: updateNoteSchema,
+    handler: (a, ctx) => updateNote(a as never, ctx as never),
+  },
+  delete_note: {
+    write: true,
+    description:
+      "Supprime définitivement une note. DEUX ÉTAPES. 1) Sans confirm : renvoie l'aperçu (titre, extrait, sujet, nombre de pièces jointes), rien n'est supprimé. " +
+      "2) Montre-le à l'utilisateur et, sur son accord explicite, rappelle avec confirm=true. Irréversible, pièces jointes comprises. Seul l'auteur, ou un admin. Args: id, confirm (optionnel).",
+    schema: deleteNoteSchema,
+    handler: (a, ctx) => deleteNote(a as never, ctx as never),
   },
   list_emails: {
     description:

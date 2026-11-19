@@ -60,6 +60,8 @@ type Props = {
   subjectId: string | null;
   /** Pill optionnelle pour montrer le sujet (utilisé par la page /notes). */
   subjectPill?: React.ReactNode;
+  /** Auteur de la note ou admin : la corbeille est proposée dans la fiche. */
+  canDelete?: boolean;
 };
 
 /**
@@ -84,7 +86,14 @@ function localInput(d: Date): string {
   return `${y}-${m}-${day}T${h}:${min}`;
 }
 
-export function NoteCard({ note, attachments, subjectType, subjectId, subjectPill }: Props) {
+export function NoteCard({
+  note,
+  attachments,
+  subjectType,
+  subjectId,
+  subjectPill,
+  canDelete = false,
+}: Props) {
   const [open, setOpen] = useState(false);
   const Icon = KIND_ICON[note.kind];
   const colorClass = KIND_COLOR[note.kind];
@@ -165,7 +174,9 @@ export function NoteCard({ note, attachments, subjectType, subjectId, subjectPil
                 </button>
               }
             />
-            <DeleteNoteButton noteId={note.id} label={note.title ?? note.content.slice(0, 60)} />
+            {canDelete ? (
+              <DeleteNoteButton noteId={note.id} label={note.title ?? note.content.slice(0, 60)} />
+            ) : null}
           </span>
         </DialogTitle>
 
