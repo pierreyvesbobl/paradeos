@@ -19,6 +19,7 @@ import { formatPersonName } from "@/lib/format";
 import { AudioSection } from "./audio-section";
 import { CopyTranscriptButton } from "./copy-transcript-button";
 import { MeetingSubjectEditor } from "./meeting-subject-editor";
+import { MeetingTitle } from "./meeting-title";
 import { ReExtractButton } from "./re-extract-button";
 import { SummaryEditor } from "./summary-editor";
 
@@ -131,7 +132,7 @@ export default async function MeetingDetailPage({ params }: { params: Params }) 
               })} · Réunion`
             : "Meeting"
         }
-        title={<DemoBlur>{meeting.title}</DemoBlur>}
+        title={<MeetingTitle meetingId={meeting.id} value={meeting.title} />}
         description={meeting.sourceLabel ?? undefined}
         actions={<ReExtractButton meetingId={meeting.id} />}
       />

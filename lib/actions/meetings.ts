@@ -31,6 +31,7 @@ import {
   updateAcceptedProposalSchema,
   updateMeetingSubjectSchema,
   updateMeetingSummarySchema,
+  updateMeetingTitleSchema,
 } from "@/lib/schemas/meetings";
 import {
   applyTaskCompletion,
@@ -92,6 +93,19 @@ export const updateMeetingSubject = action(updateMeetingSubjectSchema, async ({ 
       updatedAt: new Date(),
     })
     .where(eq(meetings.id, input.meetingId));
+  revalidatePath(`/meetings/${input.meetingId}`);
+  revalidatePath("/meetings");
+  return {};
+});
+
+export const updateMeetingTitle = action(updateMeetingTitleSchema, async ({ input }) => {
+  const conn = await db();
+  const [row] = await conn
+    .update(meetings)
+    .set({ title: input.title, updatedAt: new Date() })
+    .where(eq(meetings.id, input.meetingId))
+    .returning({ id: meetings.id });
+  if (!row) throw new Error("Réunion introuvable.");
   revalidatePath(`/meetings/${input.meetingId}`);
   revalidatePath("/meetings");
   return {};

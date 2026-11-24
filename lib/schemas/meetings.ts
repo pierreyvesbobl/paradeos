@@ -47,6 +47,11 @@ export const updateMeetingSubjectSchema = z.object({
   projectId: z.string().uuid().nullable(),
 });
 
+export const updateMeetingTitleSchema = z.object({
+  meetingId: z.string().uuid(),
+  title: z.string().trim().min(1, "Titre requis.").max(200),
+});
+
 export const extractMeetingSchema = z.object({
   meetingId: z.string().uuid(),
 });
@@ -114,4 +119,5 @@ export type CreateMeetingInput = z.infer<typeof createMeetingSchema>;
 export type ExtractMeetingInput = z.infer<typeof extractMeetingSchema>;
 export type DecideProposalInput = z.infer<typeof decideProposalSchema>;
 export type UpdateMeetingSubjectInput = z.infer<typeof updateMeetingSubjectSchema>;
+export type UpdateMeetingTitleInput = z.infer<typeof updateMeetingTitleSchema>;
 export type AddMeetingParticipantInput = z.infer<typeof addMeetingParticipantSchema>;
