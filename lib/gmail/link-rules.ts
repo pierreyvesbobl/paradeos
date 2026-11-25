@@ -63,6 +63,12 @@ export function candidatureLabelName(): string {
   return buildLabelName("category", CANDIDATURE_LABEL);
 }
 
+/**
+ * Libellé système du démarchage commercial archivé sans réponse par
+ * l'agent candidatures (statut `archived` dans `candidature_replies`).
+ */
+export const DEMARCHAGE_LABEL = "Démarchage";
+
 export type ParticipantMessage = {
   fromEmail: string | null;
   toEmails: string[] | null;

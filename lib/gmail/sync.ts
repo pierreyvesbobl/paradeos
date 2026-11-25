@@ -171,6 +171,8 @@ export type GmailSyncResult = {
   candidaturesQueued: number;
   /** Réponses « pas de poste ouvert » envoyées sur ce run. */
   candidaturesReplied: number;
+  /** Démarchages commerciaux archivés sans réponse. */
+  candidaturesArchived: number;
   /** Candidatures écartées (pas une candidature, fil déjà traité, trop vieux). */
   candidaturesRejected: number;
   /** Erreurs techniques de l'agent candidatures (LLM, envoi). */
@@ -253,6 +255,7 @@ function messageLooksLikeCandidature(
     subject: getHeader(message.payload, "Subject"),
     fromEmail: parseAddressList(getHeader(message.payload, "From"))[0]?.email ?? null,
     labelNames: (message.labelIds ?? []).map((id) => labelNamesById.get(id) ?? ""),
+    snippet: message.snippet ?? null,
   });
 }
 
@@ -669,6 +672,7 @@ function emptySyncResult(): GmailSyncResult {
     invoicesErrored: 0,
     candidaturesQueued: 0,
     candidaturesReplied: 0,
+    candidaturesArchived: 0,
     candidaturesRejected: 0,
     candidaturesErrored: 0,
     errors: [],
@@ -704,6 +708,7 @@ async function syncIncrementalUnlocked(userId: string, deadline: number): Promis
     invoicesErrored: 0,
     candidaturesQueued: 0,
     candidaturesReplied: 0,
+    candidaturesArchived: 0,
     candidaturesRejected: 0,
     candidaturesErrored: 0,
     errors: [],
@@ -1126,6 +1131,7 @@ async function syncIncrementalUnlocked(userId: string, deadline: number): Promis
       outOfTime(LLM_ITEM_RESERVE_MS),
     );
     result.candidaturesReplied += r.replied;
+    result.candidaturesArchived += r.archived;
     result.candidaturesRejected += r.rejected;
     result.candidaturesErrored += r.errored;
     result.errors.push(...r.errors);

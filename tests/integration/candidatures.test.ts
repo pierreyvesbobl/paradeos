@@ -225,6 +225,58 @@ describe("agent candidatures", () => {
     expect(row?.kind).toBe("prestation");
   });
 
+  it("un démarchage commercial est archivé sans réponse, ses relances aussi", async () => {
+    vi.mocked(classifyCandidature).mockResolvedValueOnce({
+      kind: "commercial",
+      confidence: 0.9,
+      firstName: "Julie",
+      language: "fr",
+      summary: "Agence SEO qui propose des backlinks pour automato.tech.",
+    });
+    const threadId = await createThread("gt-1c");
+    const messageId = await createMessage({
+      threadId,
+      gmailMessageId: "gm-1c",
+      fromEmail: "julie@seo-boost.example",
+      fromName: "Julie Martin",
+      subject: "Netlinking : 10 backlinks DR50+ pour automato.tech",
+      bodyText: "Bonjour,\n\nNous proposons des articles sponsorisés sur des sites tech.\n\nJulie",
+    });
+    const outcome = await processCandidatureReply(await queue(threadId, messageId));
+    expect(outcome.status).toBe("archived");
+    expect(sendGmailMessage).not.toHaveBeenCalled();
+
+    const [row] = await db
+      .select({ kind: candidatureReplies.kind, status: candidatureReplies.status })
+      .from(candidatureReplies)
+      .where(eq(candidatureReplies.messageId, messageId));
+    expect(row?.status).toBe("archived");
+    expect(row?.kind).toBe("commercial");
+
+    const [tag] = await db
+      .select({ labelName: gmailTags.labelName })
+      .from(gmailThreadTags)
+      .innerJoin(gmailTags, eq(gmailTags.id, gmailThreadTags.tagId))
+      .where(eq(gmailThreadTags.threadId, threadId));
+    expect(tag?.labelName).toBe("Paradeos/Démarchage");
+    const labelCalls = vi.mocked(modifyThreadLabels).mock.calls.map((c) => c[2]);
+    expect(labelCalls).toContainEqual({ removeLabelIds: ["INBOX"] });
+
+    // Relance du même expéditeur dans un nouveau fil : archivée sans LLM.
+    vi.mocked(classifyCandidature).mockClear();
+    const relanceThread = await createThread("gt-1d");
+    const relance = await createMessage({
+      threadId: relanceThread,
+      gmailMessageId: "gm-1d",
+      fromEmail: "julie@seo-boost.example",
+      subject: "Relance : vos backlinks",
+    });
+    const relanceOutcome = await processCandidatureReply(await queue(relanceThread, relance));
+    expect(relanceOutcome.status).toBe("archived");
+    expect(classifyCandidature).not.toHaveBeenCalled();
+    expect(sendGmailMessage).not.toHaveBeenCalled();
+  });
+
   it("une relance dans le même fil ne reçoit pas de seconde réponse", async () => {
     const threadId = await createThread("gt-2");
     const first = await createMessage({ threadId, gmailMessageId: "gm-2a" });
@@ -282,7 +334,7 @@ describe("agent candidatures", () => {
 
     const outcome = await processCandidatureReply(replyId);
     expect(outcome.status).toBe("rejected");
-    expect(outcome.reason).toContain("ni candidature ni offre de prestation");
+    expect(outcome.reason).toContain("ni candidature, ni offre de prestation, ni démarchage");
     expect(sendGmailMessage).not.toHaveBeenCalled();
     expect(modifyThreadLabels).not.toHaveBeenCalled();
   });

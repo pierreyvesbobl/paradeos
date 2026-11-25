@@ -16,8 +16,8 @@ import {
 
 type RecentReply = {
   id: string;
-  status: "pending" | "replied" | "rejected" | "error";
-  kind: "candidature" | "prestation" | null;
+  status: "pending" | "replied" | "archived" | "rejected" | "error";
+  kind: "candidature" | "prestation" | "commercial" | null;
   candidate: string;
   subject: string;
   detail: string;
@@ -40,11 +40,13 @@ type Props = {
 const KIND_LABEL: Record<NonNullable<RecentReply["kind"]>, string> = {
   candidature: "Candidature",
   prestation: "Prestation",
+  commercial: "Démarchage",
 };
 
 const STATUS_LABEL: Record<RecentReply["status"], string> = {
   pending: "En attente",
   replied: "Répondue",
+  archived: "Archivée",
   rejected: "Écartée",
   error: "Erreur",
 };
@@ -52,6 +54,7 @@ const STATUS_LABEL: Record<RecentReply["status"], string> = {
 const STATUS_TINT: Record<RecentReply["status"], string> = {
   pending: "text-amber-700 dark:text-amber-400",
   replied: "text-emerald-700 dark:text-emerald-400",
+  archived: "text-sky-700 dark:text-sky-400",
   rejected: "text-muted-foreground",
   error: "text-rose-700 dark:text-rose-400",
 };

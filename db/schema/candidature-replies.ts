@@ -17,6 +17,7 @@ export const candidatureReplyStatus = pgEnum("candidature_reply_status", [
   "replied", // réponse envoyée, fil libellé et archivé
   "rejected", // pas une candidature, ou fil déjà traité
   "error",
+  "archived", // démarchage commercial : fil libellé et archivé, sans réponse
 ]);
 
 /**
@@ -46,11 +47,12 @@ export const candidatureReplies = pgTable(
     candidateName: text("candidate_name"),
     status: candidatureReplyStatus("status").notNull().default("pending"),
     /**
-     * Ce que le LLM a reconnu : `candidature` (emploi, stage, alternance)
-     * ou `prestation` (freelance, renfort, sous-traitance). Null tant que
-     * le LLM n'a pas tranché, ou s'il n'y a vu ni l'un ni l'autre.
+     * Ce que le LLM a reconnu : `candidature` (emploi, stage, alternance),
+     * `prestation` (freelance, renfort, sous-traitance) ou `commercial`
+     * (démarchage, archivé sans réponse). Null tant que le LLM n'a pas
+     * tranché, ou s'il n'y a vu aucun des trois.
      */
-    kind: text("kind", { enum: ["candidature", "prestation"] }),
+    kind: text("kind", { enum: ["candidature", "prestation", "commercial"] }),
     /** Confiance du LLM que c'est bien une candidature (0–1). */
     confidence: numeric("confidence", { precision: 4, scale: 3 }),
     /** Résumé LLM, ou raison du rejet. */

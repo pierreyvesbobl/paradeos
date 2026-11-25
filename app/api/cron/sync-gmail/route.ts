@@ -72,6 +72,7 @@ async function run(request: Request): Promise<Response> {
       invoicesErrored: number;
       candidaturesQueued: number;
       candidaturesReplied: number;
+      candidaturesArchived: number;
       candidaturesRejected: number;
       candidaturesErrored: number;
       proposalsExpired: number;
@@ -102,6 +103,7 @@ async function run(request: Request): Promise<Response> {
         invoicesErrored: r.invoicesErrored,
         candidaturesQueued: r.candidaturesQueued,
         candidaturesReplied: r.candidaturesReplied,
+        candidaturesArchived: r.candidaturesArchived,
         candidaturesRejected: r.candidaturesRejected,
         candidaturesErrored: r.candidaturesErrored,
         proposalsExpired: r.proposalsExpired,

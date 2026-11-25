@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { candidatureReplies } from "@/db/schema/candidature-replies";
 import { gmailMessages, gmailThreads } from "@/db/schema/gmail";
 import { db } from "@/lib/db/server";
@@ -21,6 +21,7 @@ import {
   renderCandidatureReply,
   type SollicitationKind,
 } from "./candidature-reply";
+import { DEMARCHAGE_LABEL } from "./link-rules";
 import { markThreadCandidature } from "./links";
 import { parseEmailThread } from "./thread-parse";
 
@@ -28,7 +29,9 @@ import { parseEmailThread } from "./thread-parse";
  * Agent candidatures. Il couvre deux sollicitations qui appellent le même
  * « non » poli : les candidatures (emploi, stage, alternance) et les
  * offres de prestation (freelance, renfort, sous-traitance, « proposition
- * de collaboration »). Trois étapes, toutes idempotentes :
+ * de collaboration »), plus le démarchage commercial (on veut nous vendre
+ * un produit ou un service), archivé sans réponse sous le libellé
+ * Paradeos/Démarchage. Trois étapes, toutes idempotentes :
  *   1. `queueCandidature` : le sync a repéré un mail (règles sur le sujet /
  *      le libellé) et a téléchargé son corps → ligne `pending` ;
  *   2. `processCandidatureReply` : gardes (fil déjà traité, pas de corps,
@@ -75,7 +78,7 @@ export async function queueCandidature(args: {
 }
 
 export type CandidatureReplyOutcome = {
-  status: "replied" | "rejected" | "error";
+  status: "replied" | "archived" | "rejected" | "error";
   reason?: string;
 };
 
@@ -88,6 +91,7 @@ export async function processCandidatureReply(replyId: string): Promise<Candidat
     .limit(1);
   if (!row) throw new Error("Candidature introuvable.");
   if (row.status === "replied") return { status: "replied" };
+  if (row.status === "archived") return { status: "archived" };
   if (row.status === "rejected") return { status: "rejected", reason: row.reason ?? undefined };
 
   const [msg] = await conn
@@ -165,6 +169,38 @@ export async function processCandidatureReply(replyId: string): Promise<Candidat
     .limit(1);
   if (ourMessage) return reject(row.id, "nous avons déjà écrit dans ce fil.");
 
+  // Relance d'un démarchage déjà archivé (même fil, ou même expéditeur
+  // récemment) : on archive de nouveau, sans repasser par le LLM.
+  const [knownCommercial] = await conn
+    .select({ id: candidatureReplies.id })
+    .from(candidatureReplies)
+    .where(
+      and(
+        eq(candidatureReplies.userId, row.userId),
+        eq(candidatureReplies.status, "archived"),
+        or(
+          eq(candidatureReplies.threadId, row.threadId),
+          msg.fromEmail
+            ? and(
+                eq(candidatureReplies.candidateEmail, msg.fromEmail),
+                gt(
+                  candidatureReplies.updatedAt,
+                  new Date(Date.now() - CANDIDATURE_MAX_AGE_DAYS * 86_400_000),
+                ),
+              )
+            : undefined,
+        ),
+      ),
+    )
+    .limit(1);
+  if (knownCommercial) {
+    await conn
+      .update(candidatureReplies)
+      .set({ kind: "commercial", reason: "relance d'un démarchage déjà archivé." })
+      .where(eq(candidatureReplies.id, row.id));
+    return archiveCommercial(row.id, row.userId, row.threadId);
+  }
+
   const parsed = parseEmailThread({ bodyText: msg.bodyText, bodyHtml: msg.bodyHtml });
   const bodyText = parsed.cleanText || msg.bodyText || "";
   if (!bodyText.trim()) return markError(row.id, "corps du mail absent.");
@@ -182,17 +218,26 @@ export async function processCandidatureReply(replyId: string): Promise<Candidat
   } catch (err) {
     return markError(row.id, `LLM : ${err instanceof Error ? err.message : String(err)}`);
   }
-  const kind: SollicitationKind | null = verdict.kind === "none" ? null : verdict.kind;
+  const recognized = verdict.kind === "none" ? null : verdict.kind;
   await conn
     .update(candidatureReplies)
-    .set({ confidence: verdict.confidence.toFixed(3), reason: verdict.summary, kind })
+    .set({
+      confidence: verdict.confidence.toFixed(3),
+      reason: verdict.summary,
+      kind: recognized,
+    })
     .where(eq(candidatureReplies.id, row.id));
-  if (!kind || verdict.confidence < MIN_CONFIDENCE) {
+  if (!recognized || verdict.confidence < MIN_CONFIDENCE) {
     return reject(
       row.id,
-      `ni candidature ni offre de prestation selon le LLM (confiance ${verdict.confidence.toFixed(2)}) : ${verdict.summary}`,
+      `ni candidature, ni offre de prestation, ni démarchage selon le LLM (confiance ${verdict.confidence.toFixed(2)}) : ${verdict.summary}`,
     );
   }
+  // Démarchage commercial : pas de réponse, libellé + archivage.
+  if (recognized === "commercial") {
+    return archiveCommercial(row.id, row.userId, row.threadId);
+  }
+  const kind: SollicitationKind = recognized;
 
   // ─── Envoi de la réponse dans le fil ──────────────────────────────
   const accessToken = await getValidAccessToken(row.userId);
@@ -262,6 +307,36 @@ export async function processCandidatureReply(replyId: string): Promise<Candidat
   return { status: "replied" };
 }
 
+/**
+ * Démarchage commercial : libellé Paradeos/Démarchage et sortie de la
+ * boîte de réception, sans réponse. L'archivage est le but de l'étape :
+ * s'il échoue, la ligne passe en `error` pour être rejouée.
+ */
+async function archiveCommercial(
+  id: string,
+  userId: string,
+  threadIdLocal: string,
+): Promise<CandidatureReplyOutcome> {
+  const accessToken = await getValidAccessToken(userId);
+  if (!accessToken) return markError(id, "pas d'access token Google.");
+  try {
+    await archiveThread({ accessToken, threadIdLocal });
+  } catch (err) {
+    return markError(id, `archivage : ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const conn = await db();
+  await conn
+    .update(candidatureReplies)
+    .set({ status: "archived", errorMessage: null, updatedAt: new Date() })
+    .where(eq(candidatureReplies.id, id));
+  try {
+    await markThreadCandidature({ userId, threadIdLocal, name: DEMARCHAGE_LABEL });
+  } catch (err) {
+    console.warn("[candidatures] label démarchage failed", err);
+  }
+  return { status: "archived" };
+}
+
 async function reject(id: string, reason: string): Promise<CandidatureReplyOutcome> {
   const conn = await db();
   await conn
@@ -290,7 +365,13 @@ export async function processPendingCandidatures(
   limit: number,
   /** Budget de temps de l'appelant : vrai = s'arrêter avant le prochain. */
   shouldStop: () => boolean = () => false,
-): Promise<{ replied: number; rejected: number; errored: number; errors: string[] }> {
+): Promise<{
+  replied: number;
+  archived: number;
+  rejected: number;
+  errored: number;
+  errors: string[];
+}> {
   const conn = await db();
   const pending = await conn
     .select({ id: candidatureReplies.id })
@@ -298,12 +379,13 @@ export async function processPendingCandidatures(
     .where(and(eq(candidatureReplies.userId, userId), eq(candidatureReplies.status, "pending")))
     .orderBy(candidatureReplies.createdAt)
     .limit(limit);
-  const stats = { replied: 0, rejected: 0, errored: 0, errors: [] as string[] };
+  const stats = { replied: 0, archived: 0, rejected: 0, errored: 0, errors: [] as string[] };
   for (const p of pending) {
     if (shouldStop()) break;
     try {
       const r = await processCandidatureReply(p.id);
       if (r.status === "replied") stats.replied++;
+      else if (r.status === "archived") stats.archived++;
       else if (r.status === "rejected") stats.rejected++;
       else {
         stats.errored++;
@@ -343,6 +425,7 @@ export async function recoverMissedCandidatures(args: {
       fromEmail: gmailMessages.fromEmail,
       fromName: gmailMessages.fromName,
       labels: gmailMessages.labels,
+      snippet: gmailMessages.snippet,
       hasBody: isNotNull(gmailMessages.bodyText),
     })
     .from(gmailMessages)
@@ -358,6 +441,7 @@ export async function recoverMissedCandidatures(args: {
       subject: m.subject,
       fromEmail: m.fromEmail,
       labelNames: (m.labels ?? []).map((l) => args.labelNamesById.get(l) ?? ""),
+      snippet: m.snippet,
     }),
   );
   if (candidates.length === 0) return { queued: 0, errors: [] };

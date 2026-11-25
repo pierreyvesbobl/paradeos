@@ -32,6 +32,23 @@ const PRESTATION_SUBJECT_RE =
   /(sous[- ]?trait|\brenfort|free-?lance|prestataire|\bmes services\b|proposer (mes|nos) services|mise [àa] disposition|(proposition|proposer|offre|opportunit[ée]s?|demande|id[ée]e|projet) (de |d'une? )?(collaboration|partenariat)|(collaboration|partenariat) (free-?lance|en sous[- ]?traitance|commercial|technique|strat[ée]gique)|(recherche|en qu[êe]te) de (nouvelles )?missions|disponible pour (de nouvelles |des |vos )?missions|renfort sur vos missions|white[- ]label|marque blanche|subcontract|outsourc|partnership (proposal|opportunity)|offer (my|our) services|available for (new )?(projects|missions)|staff augmentation|dedicated developers?)/i;
 
 /**
+ * Sujets de démarchage commercial : quelqu'un veut NOUS vendre un produit
+ * ou un service (SEO, backlinks, génération de leads, publicité, SaaS,
+ * levée de fonds, annuaire payant…). Ces mails sont archivés sans
+ * réponse. Les sujets de cold mailing sont très variés : on ne garde que
+ * les tournures qui trahissent la vente, le LLM tranche ensuite.
+ */
+const COMMERCIAL_SUBJECT_RE =
+  /(\bbacklinks?\b|netlinking|articles? sponsoris|guest ?post|r[ée]f[ée]rencement (naturel|google|local)|\bseo\b|g[ée]n[ée]ration de (leads|prospects|rendez-vous)|(plus de|nouveaux|trouver des) (clients|leads|prospects)|prospection (automatis|linkedin|b2b)|rendez-vous qualifi|\bappels? d'offres?\b.*(plateforme|veille)|lev[ée]e de fonds|financement (de votre|pour votre)|\bdemo\b|d[ée]mo (gratuite|offerte|de \d+)|essai gratuit|free trial|\b\d+ ?min(utes)? (d'|de |pour (un |une )?)?(appel|call|visio|[ée]change)|quick (question|call)|question rapide|(une|petite) id[ée]e pour|refonte de (votre|ton) site|votre site (web|internet)|automato\.tech (x|\+|×)|\bx automato\b|(classement|annuaire|top \d+) des? (agences|meilleures)|r[ée]f[ée]rencer votre agence|lead generation|appointment setting|grow your (agency|business)|more (clients|leads))/i;
+
+/**
+ * Tournures du début de mail (le snippet Gmail, ~200 caractères, lu en
+ * métadonnées) typiques de la prospection à froid.
+ */
+const COMMERCIAL_SNIPPET_RE =
+  /(je me permets de vous contacter|je vous contacte (car|au sujet|pour)|j'ai (vu|remarqué|découvert) (votre|que votre) (site|agence|profil|entreprise)|en parcourant votre site|nous aidons (les|des) (agences|entreprises|pme|startups)|nous accompagnons (les|des) (agences|entreprises)|(augmenter|booster|doubler) (votre|vos) (chiffre|ventes|visibilit|trafic|leads)|i came across your|we help (agencies|companies|businesses)|i noticed (your|that your))/i;
+
+/**
  * Libellé Gmail (dernier segment) qui range le recrutement : « RH »,
  * « Candidatures », « Recrutement ». Posé par un filtre Gmail dès la
  * réception, c'est un signal suffisant pour aller lire le corps.
@@ -56,22 +73,36 @@ export function isOwnOrAutomatedSender(fromEmail: string | null): boolean {
 }
 
 /**
- * Vrai si le mail ressemble à une candidature OU à une offre de
- * prestation : les deux suivent le même chemin (file, LLM, réponse type),
- * seul le texte de la réponse change.
+ * Vrai si le mail ressemble à une candidature, à une offre de prestation
+ * ou à du démarchage commercial : les trois suivent le même chemin (file,
+ * LLM) ; les deux premières reçoivent une réponse type, le démarchage est
+ * seulement archivé.
  */
 export function looksLikeCandidatureMessage(args: {
   subject: string | null;
   fromEmail: string | null;
   /** Noms des libellés Gmail du message (pas les ids). */
   labelNames: string[];
+  /** Début du mail (snippet Gmail), quand on l'a. */
+  snippet?: string | null;
 }): boolean {
   if (isOwnOrAutomatedSender(args.fromEmail)) return false;
   if (args.subject && CANDIDATURE_SUBJECT_RE.test(args.subject)) return true;
   if (args.subject && PRESTATION_SUBJECT_RE.test(args.subject)) return true;
+  if (args.subject && COMMERCIAL_SUBJECT_RE.test(args.subject)) return true;
+  if (args.snippet && COMMERCIAL_SNIPPET_RE.test(decodeEntities(args.snippet))) return true;
   return args.labelNames.some((name) =>
     CANDIDATURE_LABEL_RE.test(name.split("/").pop()?.trim() ?? ""),
   );
+}
+
+/** Le snippet Gmail encode les apostrophes (`&#39;`) et quelques entités. */
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&#39;|&apos;|&rsquo;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/’/g, "'");
 }
 
 /** Prénom probable depuis un `From: Prénom Nom <…>`, ou null. */

@@ -54,9 +54,11 @@ export async function CandidaturesSection({ userId }: { userId: string }) {
             la réponse « pas de poste ouvert », et les offres de prestation (freelance, renfort,
             sous-traitance, proposition de collaboration) la réponse « pas de renfort externe »,
             dans leur fil ; le fil reçoit ensuite le libellé <code>Paradeos/Candidature</code> et
-            quitte la boîte de réception. Un LLM confirme chaque mail et choisit la réponse avant
-            l'envoi ; un fil ne reçoit jamais deux réponses, et un mail de plus de 30 jours n'en
-            reçoit aucune.
+            quitte la boîte de réception. Le démarchage commercial (SEO, leads, logiciels,
+            publicité…) ne reçoit pas de réponse : il prend le libellé{" "}
+            <code>Paradeos/Démarchage</code> et quitte la boîte, ses relances aussi. Un LLM confirme
+            chaque mail et choisit la réponse avant l'envoi ; un fil ne reçoit jamais deux réponses,
+            et un mail de plus de 30 jours n'en reçoit aucune.
           </p>
         </div>
         <span
@@ -66,8 +68,9 @@ export async function CandidaturesSection({ userId }: { userId: string }) {
         </span>
       </header>
 
-      <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Stat label="Répondues" value={String(statMap.get("replied") ?? 0)} tone="emerald" />
+        <Stat label="Archivées" value={String(statMap.get("archived") ?? 0)} />
         <Stat label="En attente" value={String(statMap.get("pending") ?? 0)} tone="amber" />
         <Stat label="Écartées" value={String(statMap.get("rejected") ?? 0)} />
         <Stat label="Erreurs" value={String(statMap.get("error") ?? 0)} tone="rose" />

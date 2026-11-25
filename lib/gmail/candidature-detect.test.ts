@@ -38,6 +38,40 @@ describe("looksLikeCandidatureMessage", () => {
   });
 
   it.each([
+    "Plus de clients pour Automato ?",
+    "Netlinking : 10 backlinks DR50+ pour automato.tech",
+    "Une idée pour automato.tech",
+    "Question rapide",
+    "15 minutes d'échange cette semaine ?",
+    "Automato.tech x Lemlist",
+    "Démo gratuite de notre CRM pour agences",
+    "Référencez votre agence dans le top 10 des agences IA",
+    "Génération de rendez-vous qualifiés B2B",
+  ])("détecte le démarchage commercial « %s »", (subject) => {
+    expect(looksLikeCandidatureMessage(message({ subject }))).toBe(true);
+  });
+
+  it.each([
+    "Bonjour Pierre-Yves, je me permets de vous contacter car nous aidons les agences à",
+    "Hello, I came across your website and noticed",
+    "Bonjour, j&#39;ai vu votre site et nous accompagnons les agences dans leur croissance",
+  ])("détecte le démarchage par le début du mail « %s »", (snippet) => {
+    expect(looksLikeCandidatureMessage(message({ subject: "Bonjour", snippet }))).toBe(true);
+  });
+
+  it("ignore un début de mail de prospect", () => {
+    expect(
+      looksLikeCandidatureMessage(
+        message({
+          subject: "Automatiser nos devis",
+          snippet:
+            "Bonjour, nous sommes une menuiserie de 25 personnes et nous aimerions automatiser",
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it.each([
     "Demande devis formation",
     "Stage de formation Make du 12 mars",
     "Poste de travail coworking",

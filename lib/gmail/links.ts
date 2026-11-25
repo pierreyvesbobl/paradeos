@@ -15,6 +15,7 @@ import {
   CANDIDATURE_LABEL,
   collectInvolvedDomains,
   collectInvolvedEmails,
+  type DEMARCHAGE_LABEL,
   INVOICE_DIRECTION_LABEL,
   type InvoiceDirection,
   invoiceDirectionLabelName,
@@ -212,8 +213,13 @@ export async function markThreadInvoiceDirection(args: {
 export async function markThreadCandidature(args: {
   userId: string;
   threadIdLocal: string;
+  /** Libellé à poser : `Candidature` (réponse envoyée) ou `Démarchage` (archivé sans réponse). */
+  name?: typeof CANDIDATURE_LABEL | typeof DEMARCHAGE_LABEL;
 }): Promise<{ labelId: string; labelName: string }> {
-  const label = await ensureSystemLabel({ userId: args.userId, name: CANDIDATURE_LABEL });
+  const label = await ensureSystemLabel({
+    userId: args.userId,
+    name: args.name ?? CANDIDATURE_LABEL,
+  });
   await linkThread({
     userId: args.userId,
     threadIdLocal: args.threadIdLocal,

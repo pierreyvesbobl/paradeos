@@ -15,9 +15,11 @@ const candidatureSchema = z.object({
    * CHEZ NOUS. `prestation` : l'auteur (freelance, agence, société) nous
    * propose ses services, un renfort, de la sous-traitance ou une
    * « collaboration » où il travaillerait POUR nous contre facture, sans
-   * qu'on l'ait sollicité. `none` : tout le reste.
+   * qu'on l'ait sollicité. `commercial` : démarchage où l'on veut NOUS
+   * vendre un produit ou un service (archivé sans réponse). `none` : tout
+   * le reste.
    */
-  kind: z.enum(["candidature", "prestation", "none"]),
+  kind: z.enum(["candidature", "prestation", "commercial", "none"]),
   confidence: z.number().min(0).max(1),
   /** Prénom de l'auteur tel qu'il signe, ou null. */
   firstName: z.string().nullable(),
@@ -33,9 +35,10 @@ const SYSTEM_PROMPT = `Tu lis un e-mail reçu par une petite agence (Automato, a
 
 - "candidature" : une personne cherche un emploi, un stage, une alternance ou un apprentissage chez nous, spontanément ou en réponse à une offre, y compris une relance d'une candidature précédente.
 - "prestation" : une personne ou une société que nous n'avons pas sollicitée nous propose de travailler POUR nous contre rémunération : freelance en quête de missions, renfort ou sous-traitance (Make, n8n, développement, design, marketing…), agence offshore, « proposition de collaboration » ou « partenariat » dont le fond est de nous vendre ses bras ou son temps, offre de mise à disposition de développeurs. Le mail parle de ses compétences, de ses disponibilités, propose un échange ou un pilote.
-- "none" : tout le reste. En particulier : un client ou prospect qui veut acheter NOS services (demande de devis, de formation, d'audit), un partenaire ou un client avec qui une conversation est déjà engagée (échange en cours, réponse à un de nos mails, personne en copie d'une discussion entre tiers), une proposition commerciale où l'on nous vend un produit ou un logiciel (SaaS, licence, abonnement, publicité), une école qui place ses étudiants en masse, une newsletter, une offre d'emploi reçue, un recruteur qui chasse pour un autre employeur.
+- "commercial" : démarchage commercial non sollicité où l'on veut NOUS vendre un produit ou un service qui n'est pas du travail en renfort : SEO, backlinks, articles sponsorisés, génération de leads ou de rendez-vous, prospection, publicité, refonte de site, logiciel ou SaaS (licence, abonnement, démo), annuaire ou classement payant, levée de fonds ou financement, formation vendue à l'équipe, école qui place ses étudiants en masse. Typiquement un mail de prospection à froid, souvent personnalisé à partir de notre site, avec une relance ou un lien de désinscription. Ce mail sera archivé sans réponse.
+- "none" : tout le reste. En particulier : un client ou prospect qui veut acheter NOS services (demande de devis, de formation, d'audit), un partenaire ou un client avec qui une conversation est déjà engagée (échange en cours, réponse à un de nos mails, personne en copie d'une discussion entre tiers), un fournisseur que nous utilisons déjà (facture, compte, support), une newsletter à laquelle nous sommes abonnés, une offre d'emploi reçue, un recruteur qui chasse pour un autre employeur.
 
-Réponds avec le schéma demandé. Un refus automatique partira si tu réponds "candidature" ou "prestation" : si tu hésites, baisse la confiance plutôt que de trancher, et préfère "none" quand le mail pourrait venir d'un client ou d'un partenaire réel.`;
+Réponds avec le schéma demandé. Un refus automatique partira si tu réponds "candidature" ou "prestation", et le mail quittera la boîte de réception si tu réponds "commercial" : si tu hésites, baisse la confiance plutôt que de trancher, et préfère "none" quand le mail pourrait venir d'un client ou d'un partenaire réel.`;
 
 /**
  * Confirme par LLM qu'un mail repéré par les règles est bien une
