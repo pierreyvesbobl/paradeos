@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  anyAddressMatchesCrm,
   buildLabelName,
   collectInvolvedDomains,
   collectInvolvedEmails,
@@ -103,5 +104,25 @@ describe("matchEntityIdsByDomain", () => {
 
   it("un sous-domaine ne matche pas le domaine racine", () => {
     expect(matchEntityIdsByDomain(rows, new Set(["mail.acme.com"]))).toEqual([]);
+  });
+});
+
+describe("anyAddressMatchesCrm", () => {
+  const matchers = {
+    emails: new Set(["olivier.duband@decathlon.com"]),
+    domains: new Set(["acme.fr"]),
+  };
+
+  it("reconnaît l'email d'un contact, quelle que soit la casse", () => {
+    expect(anyAddressMatchesCrm(["Olivier.Duband@Decathlon.com"], matchers)).toBe(true);
+  });
+
+  it("reconnaît le domaine d'une entité sur n'importe quel participant", () => {
+    expect(anyAddressMatchesCrm(["moi@bobl.fr", "jean@acme.fr"], matchers)).toBe(true);
+  });
+
+  it("ne reconnaît rien sinon", () => {
+    expect(anyAddressMatchesCrm(["inconnu@gmail.com", "x@autre.io"], matchers)).toBe(false);
+    expect(anyAddressMatchesCrm([], matchers)).toBe(false);
   });
 });

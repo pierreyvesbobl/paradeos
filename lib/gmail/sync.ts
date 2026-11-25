@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { entities } from "@/db/schema/entities";
 import { gmailMessages, gmailSyncState, gmailThreads } from "@/db/schema/gmail";
 import { invoiceFilings } from "@/db/schema/invoice-filings";
@@ -38,10 +38,11 @@ import {
   queueCandidature,
   recoverMissedCandidatures,
 } from "./candidature-filer";
-import { domainFromEmail, extractDomain, GENERIC_EMAIL_DOMAINS } from "./domain";
+import { extractDomain, GENERIC_EMAIL_DOMAINS } from "./domain";
 import { extractAndSaveEmailProposals } from "./extract-and-save";
 import { looksLikeInvoiceMessage } from "./invoice-detect";
 import { processInvoiceFiling, queueInvoiceCandidates } from "./invoice-filer";
+import { anyAddressMatchesCrm } from "./link-rules";
 import {
   autoLinkThreadByParticipants,
   ensureActiveProjectLabels,
@@ -116,6 +117,15 @@ const INVOICE_RECOVERY_QUERY = "newer_than:90d has:attachment filename:pdf -in:s
 const INVOICE_FILENAME_QUERY =
   "newer_than:90d -in:spam -in:trash {filename:invoice filename:facture filename:receipt filename:quittance}";
 const MAX_INVOICE_RECOVERIES_PER_RUN = 15;
+/**
+ * Rattrapage des mails rangés « inconnus du CRM » à leur arrivée, dont un
+ * participant est devenu un contact ou une entité depuis (email ajouté à
+ * une fiche, site web renseigné). Sans ça, un fil commercial reçu avant
+ * la fiche restait en métadonnées seules : jamais lu, jamais relié à son
+ * projet (cf. `recoverMissedCrmMatches`).
+ */
+const CRM_RECOVERY_MAX_AGE_DAYS = 60;
+const MAX_CRM_RECOVERIES_PER_RUN = 10;
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -159,6 +169,8 @@ export type GmailSyncResult = {
   invoiceCandidatesIngested: number;
   /** Mails à PDF repris par le rattrapage factures (cf. `recoverMissedInvoices`). */
   invoicesRecovered: number;
+  /** Mails ignorés à l'arrivée dont un participant est entré au CRM depuis (cf. `recoverMissedCrmMatches`). */
+  crmMatchesRecovered: number;
   /** Factures PDF classées avec succès sur ce run. */
   invoicesFiled: number;
   /** Factures de VENTE détectées et taguées (non classées — cf. Dougs). */
@@ -223,12 +235,65 @@ function messageMatchesCrm(
     ...parseAddressList(getHeader(payload, "To")),
     ...parseAddressList(getHeader(payload, "Cc")),
   ];
-  for (const addr of allEmails) {
-    if (matchers.emails.has(addr.email)) return true;
-    const dom = domainFromEmail(addr.email);
-    if (dom && matchers.domains.has(dom)) return true;
+  return anyAddressMatchesCrm(
+    allEmails.map((a) => a.email),
+    matchers,
+  );
+}
+
+/**
+ * Reprend les messages ingérés sans corps (`skipped`) dont un participant
+ * est connu du CRM aujourd'hui. Le cas typique : le prospect écrit, sa
+ * fiche contact n'a pas encore d'email (créée depuis un transcript), on
+ * complète la fiche le lendemain — le mail doit alors être lu et relié
+ * comme s'il arrivait maintenant. Se lit sur les colonnes en base, puis
+ * un `get full` par message repris ; le thread rejoint `touchedThreads`
+ * pour que l'auto-liaison de la phase 4 le voie.
+ */
+async function recoverMissedCrmMatches(ctx: IngestContext): Promise<void> {
+  const conn = await db();
+  const since = new Date(Date.now() - CRM_RECOVERY_MAX_AGE_DAYS * 86_400_000);
+  const rows = await conn
+    .select({
+      gmailMessageId: gmailMessages.gmailMessageId,
+      fromEmail: gmailMessages.fromEmail,
+      toEmails: gmailMessages.toEmails,
+      ccEmails: gmailMessages.ccEmails,
+    })
+    .from(gmailMessages)
+    .where(
+      and(
+        eq(gmailMessages.userId, ctx.userId),
+        eq(gmailMessages.extractionStatus, "skipped"),
+        isNull(gmailMessages.bodyText),
+        eq(gmailMessages.isDraft, false),
+        gt(gmailMessages.internalDate, since),
+      ),
+    )
+    .orderBy(desc(gmailMessages.internalDate));
+
+  let recovered = 0;
+  for (const row of rows) {
+    if (recovered >= MAX_CRM_RECOVERIES_PER_RUN) break;
+    const participants = [row.fromEmail, ...(row.toEmails ?? []), ...(row.ccEmails ?? [])].filter(
+      (e): e is string => !!e,
+    );
+    if (!anyAddressMatchesCrm(participants, ctx.matchers)) continue;
+    try {
+      const full = await getMessage(ctx.accessToken, row.gmailMessageId, "full");
+      await ingestFullMessage(ctx, full, "pending");
+      recovered++;
+      ctx.result.crmMatchesRecovered++;
+      await sleep(SLEEP_MS_BETWEEN_CALLS);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("Gmail API 404")) {
+        ctx.result.skippedNotFound++;
+        continue;
+      }
+      ctx.result.errors.push(`recover crm ${row.gmailMessageId}: ${msg}`);
+    }
   }
-  return false;
 }
 
 /**
@@ -666,6 +731,7 @@ function emptySyncResult(): GmailSyncResult {
     threadsRequeued: 0,
     invoiceCandidatesIngested: 0,
     invoicesRecovered: 0,
+    crmMatchesRecovered: 0,
     invoicesFiled: 0,
     invoiceSalesDetected: 0,
     invoicesRejected: 0,
@@ -702,6 +768,7 @@ async function syncIncrementalUnlocked(userId: string, deadline: number): Promis
     threadsRequeued: 0,
     invoiceCandidatesIngested: 0,
     invoicesRecovered: 0,
+    crmMatchesRecovered: 0,
     invoicesFiled: 0,
     invoiceSalesDetected: 0,
     invoicesRejected: 0,
@@ -955,6 +1022,19 @@ async function syncIncrementalUnlocked(userId: string, deadline: number): Promis
     }
   }
   endPhase("recoverCandidatures");
+
+  // ─── 3quater. Rattrapage des mails devenus « connus du CRM » ──────
+  // Un fil ignoré faute de contact est repris dès que la fiche existe :
+  // corps téléchargé, extraction en file, thread relié en phase 4.
+  if (!outOfTime()) {
+    try {
+      await recoverMissedCrmMatches(ctx);
+    } catch (err) {
+      result.errors.push(`recover crm: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  endPhase("recoverCrmMatches");
 
   // ─── 4. Lie les threads touchés ──────────────────────────────────
   // Pas de budget ici : c'est la phase qui pose les libellés Gmail, et

@@ -67,6 +67,7 @@ async function run(request: Request): Promise<Response> {
       skippedDrafts: number;
       invoiceCandidatesIngested: number;
       invoicesRecovered: number;
+      crmMatchesRecovered: number;
       invoicesFiled: number;
       invoicesRejected: number;
       invoicesErrored: number;
@@ -98,6 +99,7 @@ async function run(request: Request): Promise<Response> {
         skippedDrafts: r.skippedDrafts,
         invoiceCandidatesIngested: r.invoiceCandidatesIngested,
         invoicesRecovered: r.invoicesRecovered,
+        crmMatchesRecovered: r.crmMatchesRecovered,
         invoicesFiled: r.invoicesFiled,
         invoicesRejected: r.invoicesRejected,
         invoicesErrored: r.invoicesErrored,

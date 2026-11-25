@@ -102,6 +102,25 @@ export function collectInvolvedDomains(emails: Iterable<string>): Set<string> {
   return domains;
 }
 
+export type CrmMatchers = { emails: Set<string>; domains: Set<string> };
+
+/**
+ * Une adresse au moins est connue du CRM : email d'un contact (principal
+ * ou secondaire) ou domaine d'une entité. C'est le test qui décide, à la
+ * relève, si un message mérite son corps et l'extraction — et, plus
+ * tard, si un message rangé « inconnu » est à reprendre parce que le CRM
+ * a appris le contact entre-temps.
+ */
+export function anyAddressMatchesCrm(emails: Iterable<string>, matchers: CrmMatchers): boolean {
+  for (const raw of emails) {
+    const email = raw.toLowerCase();
+    if (matchers.emails.has(email)) return true;
+    const dom = domainFromEmail(email);
+    if (dom && matchers.domains.has(dom)) return true;
+  }
+  return false;
+}
+
 /** Entités dont le site web tombe sur l'un des domaines impliqués. */
 export function matchEntityIdsByDomain(
   entityRows: { id: string; website: string | null }[],
