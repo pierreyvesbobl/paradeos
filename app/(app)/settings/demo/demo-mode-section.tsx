@@ -29,9 +29,10 @@ export function DemoModeSection({ enabled }: { enabled: boolean }) {
         <div>
           <h2 className="font-medium text-sm">Mode démo</h2>
           <p className="mt-1 text-muted-foreground text-xs">
-            Anonymise visuellement noms d'entreprises, contacts, projets et montants. Les données en
-            base ne sont pas modifiées. Les exports (PDF, CSV, Dougs) restent réels. Bascule globale
-            — affecte tous les utilisateurs.
+            Anonymise visuellement noms d'entreprises, contacts et projets, et gonfle les montants
+            affichés (×8 à ×14) : les chiffres à l'écran sont fictifs. Les données en base ne sont
+            pas modifiées. Les exports (PDF, CSV, Dougs) restent réels. Bascule globale — affecte
+            tous les utilisateurs.
           </p>
         </div>
         <span

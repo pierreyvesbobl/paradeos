@@ -204,10 +204,17 @@ export function demoEmail(id: string): string {
 }
 
 /**
- * Multiplie un montant par un facteur déterministe entre 0.70 et 1.40.
- * Garde les ordres de grandeur et la cohérence des courbes/totaux par ligne.
+ * Multiplie un montant par un facteur déterministe entre 8 et 14.
+ * Le mode démo ne se contente pas de brouiller les montants : il les gonfle
+ * d'un ordre de grandeur, pour montrer l'outil avec des volumes flatteurs.
+ * Le facteur reste stable par id, donc les lignes et leurs totaux restent
+ * cohérents d'un écran à l'autre.
  */
+export const DEMO_AMOUNT_MIN_FACTOR = 8;
+export const DEMO_AMOUNT_MAX_FACTOR = 14;
+
 export function demoAmount(id: string, real: number): number {
-  const factor = 0.7 + (fnv1a(id) % 71) / 100;
+  const steps = (DEMO_AMOUNT_MAX_FACTOR - DEMO_AMOUNT_MIN_FACTOR) * 10 + 1;
+  const factor = DEMO_AMOUNT_MIN_FACTOR + (fnv1a(id) % steps) / 10;
   return Math.round(real * factor * 100) / 100;
 }

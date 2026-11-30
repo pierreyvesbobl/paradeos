@@ -41,11 +41,11 @@ describe("demoAmount", () => {
     expect(demoAmount("inv-1", 1000)).toBe(demoAmount("inv-1", 1000));
   });
 
-  it("multiplie dans la plage [0.70, 1.40]", () => {
+  it("gonfle dans la plage [×8, ×14]", () => {
     for (let i = 0; i < 200; i++) {
       const out = demoAmount(`id-${i}`, 1000);
-      expect(out).toBeGreaterThanOrEqual(700);
-      expect(out).toBeLessThanOrEqual(1400);
+      expect(out).toBeGreaterThanOrEqual(8000);
+      expect(out).toBeLessThanOrEqual(14000);
     }
   });
 

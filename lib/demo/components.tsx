@@ -101,7 +101,7 @@ const eurCompactFormatter = new Intl.NumberFormat("fr-FR", {
 
 /**
  * Affiche un montant en €. En mode démo, applique un facteur déterministe
- * (×0.7 à ×1.4) basé sur `demoId` pour rester cohérent ligne par ligne.
+ * (×8 à ×14, des volumes gonflés) basé sur `demoId` pour rester cohérent ligne par ligne.
  * Si `demoId` est absent, le mode démo est sans effet.
  */
 export function EuroAmount({
