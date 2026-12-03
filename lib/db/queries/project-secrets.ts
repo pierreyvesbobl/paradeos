@@ -10,6 +10,9 @@ export type ProjectSecretListItem = {
   url: string | null;
   hasUsername: boolean;
   hasNotes: boolean;
+  /** Non nul = secret de type fichier (.key, .pem…). */
+  fileName: string | null;
+  fileSize: number | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -28,6 +31,8 @@ export async function getProjectSecretsList(projectId: string): Promise<ProjectS
       url: projectSecrets.url,
       hasUsername: isNotNull(projectSecrets.usernameEnc),
       hasNotes: isNotNull(projectSecrets.notesEnc),
+      fileName: projectSecrets.fileName,
+      fileSize: projectSecrets.fileSize,
       createdAt: projectSecrets.createdAt,
       updatedAt: projectSecrets.updatedAt,
     })
@@ -41,6 +46,8 @@ export async function getProjectSecretsList(projectId: string): Promise<ProjectS
     url: r.url,
     hasUsername: Boolean(r.hasUsername),
     hasNotes: Boolean(r.hasNotes),
+    fileName: r.fileName,
+    fileSize: r.fileSize,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   }));

@@ -1,5 +1,6 @@
 "use server";
 
+import { isUtf8 } from "node:buffer";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { projectSecrets } from "@/db/schema/project-secrets";
@@ -18,6 +19,19 @@ function encryptOptional(v: string | undefined): string | null {
   if (v == null) return null;
   if (v.length === 0) return null;
   return encryptSecret(v);
+}
+
+function fileSize(contentBase64: string): number {
+  return Buffer.from(contentBase64, "base64").length;
+}
+
+/**
+ * Contenu lisible d'un secret fichier : le texte s'il est en UTF-8 (PEM,
+ * clé .p8, JSON de compte de service), null pour un binaire (DER, .p12).
+ */
+function fileText(contentBase64: string): string | null {
+  const buf = Buffer.from(contentBase64, "base64");
+  return isUtf8(buf) && !buf.includes(0) ? buf.toString("utf8") : null;
 }
 
 /**
@@ -46,7 +60,9 @@ export const createProjectSecret = action(createProjectSecretSchema, async ({ in
       label: input.label,
       url: input.url ?? null,
       usernameEnc: encryptOptional(input.username),
-      valueEnc: encryptSecret(input.value),
+      valueEnc: encryptSecret(input.file ? input.file.contentBase64 : (input.value ?? "")),
+      fileName: input.file?.name ?? null,
+      fileSize: input.file ? fileSize(input.file.contentBase64) : null,
       notesEnc: encryptOptional(input.notes),
       createdBy: user.id,
     })
@@ -70,8 +86,14 @@ export const updateProjectSecret = action(updateProjectSecretSchema, async ({ in
     url: input.url ?? null,
     updatedAt: new Date(),
   };
-  if (input.value !== undefined && input.value.length > 0) {
+  if (input.file) {
+    patch.valueEnc = encryptSecret(input.file.contentBase64);
+    patch.fileName = input.file.name;
+    patch.fileSize = fileSize(input.file.contentBase64);
+  } else if (input.value !== undefined && input.value.length > 0) {
     patch.valueEnc = encryptSecret(input.value);
+    patch.fileName = null;
+    patch.fileSize = null;
   }
   if (input.username !== undefined) {
     patch.usernameEnc = input.username.length > 0 ? encryptSecret(input.username) : null;
@@ -115,14 +137,18 @@ export const revealProjectSecret = action(revealProjectSecretSchema, async ({ in
       valueEnc: projectSecrets.valueEnc,
       usernameEnc: projectSecrets.usernameEnc,
       notesEnc: projectSecrets.notesEnc,
+      fileName: projectSecrets.fileName,
     })
     .from(projectSecrets)
     .where(eq(projectSecrets.id, input.id))
     .limit(1);
   if (!row) throw new Error("Secret introuvable.");
 
+  const plain = decryptSecret(row.valueEnc);
   return {
-    value: decryptSecret(row.valueEnc),
+    // Secret fichier : `value` = son texte s'il est lisible, null si binaire.
+    value: row.fileName ? fileText(plain) : plain,
+    file: row.fileName ? { name: row.fileName, contentBase64: plain } : null,
     username: row.usernameEnc ? decryptSecret(row.usernameEnc) : null,
     notes: row.notesEnc ? decryptSecret(row.notesEnc) : null,
   };

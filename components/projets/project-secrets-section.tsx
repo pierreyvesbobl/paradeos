@@ -4,13 +4,17 @@ import {
   ArrowSquareOut,
   Check,
   Copy,
+  DownloadSimple,
   Eye,
   EyeSlash,
+  FileLock,
   Key,
   Note,
   PencilSimple,
   Plus,
+  TextT,
   Trash,
+  UploadSimple,
   User,
 } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
@@ -37,9 +41,43 @@ import {
   updateProjectSecret,
 } from "@/lib/actions/project-secrets";
 import type { ProjectSecretListItem } from "@/lib/db/queries/project-secrets";
+import { SECRET_FILE_ACCEPT, SECRET_FILE_MAX_BYTES } from "@/lib/schemas/project-secrets";
 import { cn } from "@/lib/utils";
 
 const REVEAL_AUTO_HIDE_MS = 30_000;
+
+type Revealed = {
+  value: string | null;
+  file: { name: string; contentBase64: string } | null;
+  username: string | null;
+  notes: string | null;
+};
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} o`;
+  return `${(n / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Ko`;
+}
+
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function downloadBase64(name: string, contentBase64: string) {
+  const binary = atob(contentBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 type Props = {
   projectId: string;
@@ -91,7 +129,7 @@ export function ProjectSecretsSection({ projectId, secrets }: Props) {
         <EmptyState
           icon={Key}
           title="Aucun secret enregistré."
-          description="Stocke ici les mdp, clés API et tokens liés au projet. Tout est chiffré côté serveur."
+          description="Stocke ici les mdp, clés API, tokens et fichiers de clé (.key, .pem, .p8…) liés au projet. Tout est chiffré côté serveur."
         />
       ) : (
         <ul className="divide-y rounded-md border bg-card">
@@ -137,11 +175,7 @@ function SecretRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const [revealed, setRevealed] = useState<{
-    value: string;
-    username: string | null;
-    notes: string | null;
-  } | null>(null);
+  const [revealed, setRevealed] = useState<Revealed | null>(null);
   const [pending, startTransition] = useTransition();
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -180,19 +214,40 @@ function SecretRow({
         toast.error(result.message);
         return;
       }
+      if (result.data.value === null) {
+        toast.error("Fichier binaire : télécharge-le plutôt.");
+        return;
+      }
       try {
         await navigator.clipboard.writeText(result.data.value);
-        toast.success("Valeur copiée.");
+        toast.success(secret.fileName ? "Contenu du fichier copié." : "Valeur copiée.");
       } catch {
         toast.error("Impossible d'accéder au presse-papier.");
       }
     });
   }
 
+  function onDownload() {
+    startTransition(async () => {
+      const result = await revealProjectSecret({ id: secret.id });
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      if (!result.data.file) {
+        toast.error("Ce secret ne contient pas de fichier.");
+        return;
+      }
+      downloadBase64(result.data.file.name, result.data.file.contentBase64);
+    });
+  }
+
+  const RowIcon = secret.fileName ? FileLock : Key;
+
   return (
     <li className="flex flex-col gap-2 px-3 py-2.5 hover:bg-muted/40">
       <div className="flex items-center gap-3">
-        <Key className="shrink-0 text-muted-foreground" size={14} aria-hidden="true" />
+        <RowIcon className="shrink-0 text-muted-foreground" size={14} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate font-medium text-sm">{secret.label}</span>
@@ -203,6 +258,12 @@ function SecretRow({
               <Note className="text-muted-foreground" size={12} aria-label="Notes définies" />
             ) : null}
           </div>
+          {secret.fileName ? (
+            <div className="truncate font-mono text-muted-foreground text-xs">
+              {secret.fileName}
+              {secret.fileSize != null ? ` · ${formatBytes(secret.fileSize)}` : ""}
+            </div>
+          ) : null}
           {secret.url ? (
             <a
               href={secret.url}
@@ -232,10 +293,22 @@ function SecretRow({
             className="size-7"
             onClick={onCopy}
             disabled={pending}
-            aria-label="Copier la valeur"
+            aria-label={secret.fileName ? "Copier le contenu" : "Copier la valeur"}
           >
             <Copy size={14} />
           </Button>
+          {secret.fileName ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              onClick={onDownload}
+              disabled={pending}
+              aria-label="Télécharger le fichier"
+            >
+              <DownloadSimple size={14} />
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="icon"
@@ -273,7 +346,7 @@ function RevealedPanel({
   hasUsername,
   hasNotes,
 }: {
-  data: { value: string; username: string | null; notes: string | null };
+  data: Revealed;
   hasUsername: boolean;
   hasNotes: boolean;
 }) {
@@ -282,7 +355,18 @@ function RevealedPanel({
       {hasUsername && data.username !== null ? (
         <RevealedField label="Username" value={data.username} mono />
       ) : null}
-      <RevealedField label="Valeur" value={data.value} mono />
+      {data.value !== null ? (
+        <RevealedField
+          label={data.file ? "Fichier" : "Valeur"}
+          value={data.value}
+          mono
+          preserveWhitespace={data.file !== null}
+        />
+      ) : (
+        <p className="text-muted-foreground">
+          Fichier binaire, non affichable : utilise le bouton de téléchargement.
+        </p>
+      )}
       {hasNotes && data.notes !== null ? (
         <RevealedField label="Notes" value={data.notes} preserveWhitespace />
       ) : null}
@@ -319,7 +403,7 @@ function RevealedField({
       </span>
       <span
         className={cn(
-          "min-w-0 flex-1 break-all",
+          "max-h-64 min-w-0 flex-1 overflow-y-auto break-all",
           mono && "font-mono",
           preserveWhitespace && "whitespace-pre-wrap",
         )}
@@ -353,6 +437,11 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
   const [url, setUrl] = useState(initial?.url ?? "");
   const [username, setUsername] = useState("");
   const [value, setValue] = useState("");
+  const [mode, setMode] = useState<"value" | "file">(initial?.fileName ? "file" : "value");
+  const [file, setFile] = useState<{ name: string; size: number; contentBase64: string } | null>(
+    null,
+  );
+  const fileInput = useRef<HTMLInputElement>(null);
   const [notes, setNotes] = useState("");
   const [showValue, setShowValue] = useState(false);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
@@ -363,10 +452,36 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
     setUrl(initial?.url ?? "");
     setUsername("");
     setValue("");
+    setMode(initial?.fileName ? "file" : "value");
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
     setNotes("");
     setShowValue(false);
     setErrors({});
   }
+
+  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+    if (picked.size === 0) {
+      toast.error("Fichier vide.");
+      e.target.value = "";
+      return;
+    }
+    if (picked.size > SECRET_FILE_MAX_BYTES) {
+      toast.error(`Fichier trop lourd (${formatBytes(SECRET_FILE_MAX_BYTES)} max).`);
+      e.target.value = "";
+      return;
+    }
+    const contentBase64 = await fileToBase64(picked);
+    setFile({ name: picked.name, size: picked.size, contentBase64 });
+    if (!label.trim()) setLabel(picked.name);
+  }
+
+  const filePayload =
+    mode === "file" && file ? { name: file.name, contentBase64: file.contentBase64 } : undefined;
+  const textValue = mode === "value" ? value : "";
+  const hasContent = mode === "file" ? file !== null : value.length > 0;
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -379,7 +494,8 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
             url: url || undefined,
             // undefined = inchangé ; "" reste possible via le clic explicite "effacer" si on ajoute un bouton plus tard.
             username: username.length > 0 ? username : undefined,
-            value: value.length > 0 ? value : undefined,
+            value: textValue.length > 0 ? textValue : undefined,
+            file: filePayload,
             notes: notes.length > 0 ? notes : undefined,
           })
         : await createProjectSecret({
@@ -387,7 +503,8 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
             label,
             url: url || undefined,
             username: username || undefined,
-            value,
+            value: textValue || undefined,
+            file: filePayload,
             notes: notes || undefined,
           });
 
@@ -456,29 +573,101 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="secret-value">Valeur {isEdit ? "" : "*"}</Label>
-            <div className="relative">
-              <Input
-                id="secret-value"
-                type={showValue ? "text" : "password"}
-                required={!isEdit}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder={isEdit ? "Laisser vide pour conserver" : "sk-…"}
-                disabled={pending}
-                className="pe-9 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowValue((v) => !v)}
-                className="absolute inset-e-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                aria-label={showValue ? "Masquer" : "Afficher"}
-                tabIndex={-1}
-              >
-                {showValue ? <EyeSlash size={14} /> : <Eye size={14} />}
-              </button>
+            <div className="flex items-center justify-between">
+              <Label htmlFor={mode === "file" ? "secret-file" : "secret-value"}>
+                {mode === "file" ? "Fichier" : "Valeur"} {isEdit ? "" : "*"}
+              </Label>
+              <div className="inline-flex rounded-md border p-0.5 text-xs">
+                {(
+                  [
+                    { key: "value", label: "Valeur", icon: TextT },
+                    { key: "file", label: "Fichier", icon: FileLock },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setMode(m.key)}
+                    disabled={pending}
+                    aria-pressed={mode === m.key}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded px-2 py-0.5 text-muted-foreground",
+                      mode === m.key && "bg-muted font-medium text-foreground",
+                    )}
+                  >
+                    <m.icon size={12} aria-hidden="true" />
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <FieldError messages={errors.value} />
+
+            {mode === "value" ? (
+              <div className="relative">
+                <Input
+                  id="secret-value"
+                  type={showValue ? "text" : "password"}
+                  required={!isEdit}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  placeholder={
+                    isEdit
+                      ? initial?.fileName
+                        ? "Remplacera le fichier actuel"
+                        : "Laisser vide pour conserver"
+                      : "sk-…"
+                  }
+                  disabled={pending}
+                  className="pe-9 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowValue((v) => !v)}
+                  className="absolute inset-e-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label={showValue ? "Masquer" : "Afficher"}
+                  tabIndex={-1}
+                >
+                  {showValue ? <EyeSlash size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 rounded-md border border-dashed px-3 py-2">
+                <FileLock className="shrink-0 text-muted-foreground" size={14} aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                  {file ? (
+                    `${file.name} · ${formatBytes(file.size)}`
+                  ) : initial?.fileName ? (
+                    <span className="text-muted-foreground">
+                      {initial.fileName} (actuel, choisir pour remplacer)
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      .key, .pem, .p8, .p12… (64 Ko max)
+                    </span>
+                  )}
+                </span>
+                <input
+                  ref={fileInput}
+                  id="secret-file"
+                  type="file"
+                  accept={SECRET_FILE_ACCEPT}
+                  onChange={onPickFile}
+                  className="sr-only"
+                  disabled={pending}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => fileInput.current?.click()}
+                  disabled={pending}
+                >
+                  <UploadSimple className="-ms-1 me-1" size={14} aria-hidden="true" />
+                  {file || initial?.fileName ? "Remplacer" : "Choisir"}
+                </Button>
+              </div>
+            )}
+            <FieldError messages={errors.value ?? errors.file} />
           </div>
 
           <div className="space-y-2">
@@ -502,7 +691,7 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
             >
               Annuler
             </Button>
-            <Button type="submit" disabled={pending || !label.trim() || (!isEdit && !value)}>
+            <Button type="submit" disabled={pending || !label.trim() || (!isEdit && !hasContent)}>
               {pending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Ajouter"}
             </Button>
           </DialogFooter>

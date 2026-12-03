@@ -21,6 +21,12 @@ export const projectSecrets = pgTable(
     usernameEnc: text("username_enc"),
     valueEnc: text("value_enc").notNull(),
     notesEnc: text("notes_enc"),
+    /**
+     * Secret de type fichier (.key, .pem, .p8, .p12…) : `valueEnc` contient
+     * alors le fichier encodé en base64 avant chiffrement. Null = valeur saisie.
+     */
+    fileName: text("file_name"),
+    fileSize: integer("file_size"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     /** Trace des consultations en clair : qui, quand, combien de fois. */
     revealCount: integer("reveal_count").notNull().default(0),
