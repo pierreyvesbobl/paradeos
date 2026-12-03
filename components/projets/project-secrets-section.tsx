@@ -446,6 +446,29 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
   const [showValue, setShowValue] = useState(false);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const [pending, startTransition] = useTransition();
+  // En édition, username et notes sont préremplis avec leur valeur actuelle :
+  // un champ vide qui veut dire « conserver » se lisait comme un effacement.
+  // Tant qu'ils ne sont pas chargés, on ne les envoie pas (= inchangés).
+  const needsExtras = isEdit && (initial.hasUsername || initial.hasNotes);
+  const [extrasLoaded, setExtrasLoaded] = useState(!needsExtras);
+
+  useEffect(() => {
+    if (!open || !needsExtras || extrasLoaded || !initial) return;
+    let cancelled = false;
+    revealProjectSecret({ id: initial.id }).then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setUsername(result.data.username ?? "");
+      setNotes(result.data.notes ?? "");
+      setExtrasLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, needsExtras, extrasLoaded, initial]);
 
   function reset() {
     setLabel(initial?.label ?? "");
@@ -458,6 +481,7 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
     setNotes("");
     setShowValue(false);
     setErrors({});
+    setExtrasLoaded(!needsExtras);
   }
 
   async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -492,11 +516,11 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
             id: initial.id,
             label,
             url: url || undefined,
-            // undefined = inchangé ; "" reste possible via le clic explicite "effacer" si on ajoute un bouton plus tard.
-            username: username.length > 0 ? username : undefined,
+            // Préremplis : on envoie tel quel ("" = effacer). Non chargés : undefined = inchangé.
+            username: extrasLoaded ? username : undefined,
             value: textValue.length > 0 ? textValue : undefined,
             file: filePayload,
-            notes: notes.length > 0 ? notes : undefined,
+            notes: extrasLoaded ? notes : undefined,
           })
         : await createProjectSecret({
             projectId,
@@ -567,8 +591,8 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
               id="secret-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder={isEdit ? "Laisser vide pour conserver" : "pierre@paradeos.fr"}
-              disabled={pending}
+              placeholder={extrasLoaded ? "pierre@paradeos.fr" : "Chargement…"}
+              disabled={pending || !extrasLoaded}
             />
           </div>
 
@@ -677,8 +701,8 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder={isEdit ? "Laisser vide pour conserver" : "Codes MFA backup, contexte…"}
-              disabled={pending}
+              placeholder={extrasLoaded ? "Codes MFA backup, contexte…" : "Chargement…"}
+              disabled={pending || !extrasLoaded}
             />
           </div>
 
