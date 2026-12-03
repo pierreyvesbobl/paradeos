@@ -5,7 +5,7 @@ export const SECRET_FILE_MAX_BYTES = 64 * 1024;
 
 /** Extensions proposées par le sélecteur de fichier (pas un filtre côté serveur). */
 export const SECRET_FILE_ACCEPT =
-  ".key,.pem,.p8,.p12,.pfx,.crt,.cer,.der,.pub,.asc,.gpg,.jks,.keystore,.ppk,.json";
+  ".key,.pem,.p8,.p12,.pfx,.crt,.cer,.der,.pub,.asc,.gpg,.jks,.keystore,.ppk,.json,.txt";
 
 const labelField = z.string().trim().min(1).max(120);
 const valueField = z.string().min(1).max(10_000);

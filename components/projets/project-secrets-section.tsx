@@ -129,7 +129,7 @@ export function ProjectSecretsSection({ projectId, secrets }: Props) {
         <EmptyState
           icon={Key}
           title="Aucun secret enregistré."
-          description="Stocke ici les mdp, clés API, tokens et fichiers de clé (.key, .pem, .p8…) liés au projet. Tout est chiffré côté serveur."
+          description="Stocke ici les mdp, clés API, tokens et fichiers de clé (.key, .pem, .p8, .txt…) liés au projet. Tout est chiffré côté serveur."
         />
       ) : (
         <ul className="divide-y rounded-md border bg-card">
@@ -642,7 +642,7 @@ function SecretDialog({ open, onOpenChange, projectId, initial }: DialogProps) {
                     </span>
                   ) : (
                     <span className="text-muted-foreground">
-                      .key, .pem, .p8, .p12… (64 Ko max)
+                      .key, .pem, .p8, .p12, .txt… (64 Ko max)
                     </span>
                   )}
                 </span>
