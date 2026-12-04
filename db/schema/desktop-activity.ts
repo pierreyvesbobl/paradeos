@@ -60,7 +60,11 @@ export const activityRuleScope = pgEnum("activity_rule_scope", [
 ]);
 
 /** Niveau de capture par app : complet, anonyme (nom d'app seul), exclu. */
-export const desktopPrivacyLevel = pgEnum("desktop_privacy_level", ["full", "anonymous", "excluded"]);
+export const desktopPrivacyLevel = pgEnum("desktop_privacy_level", [
+  "full",
+  "anonymous",
+  "excluded",
+]);
 
 export const desktopDevices = pgTable(
   "desktop_devices",
