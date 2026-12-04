@@ -145,6 +145,7 @@ export async function RapportView({ range, week }: { range?: Range; week?: strin
         <SourceStat label="Saisi" minutes={stats.bySource.manual} />
         <SourceStat label="Calendrier" minutes={stats.bySource.calendar} />
         <SourceStat label="Claude Code" minutes={stats.bySource.claude_code} />
+        <SourceStat label="App Mac" minutes={stats.bySource.desktop} />
       </div>
 
       <ClaudeActivitySection

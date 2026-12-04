@@ -4,9 +4,19 @@ import type { Database } from "@/db/client";
 import { activityAppPrivacy, activityRules, desktopActivity } from "@/db/schema/desktop-activity";
 import { projectRepos } from "@/db/schema/project-repos";
 import { projects } from "@/db/schema/projects";
+import { timeEntries } from "@/db/schema/time-entries";
+import {
+  assignDesktopSegments,
+  reopenDesktopDay,
+  setAppPrivacy,
+  validateDesktopDay,
+} from "@/lib/actions/desktop-activity";
+import { createTimeEntry } from "@/lib/actions/time-entries";
+import { fetchDesktopBlocks } from "@/lib/desktop/blocks";
 import { classifyUserActivity } from "@/lib/desktop/classify-db";
 import { dayMinutes } from "@/lib/desktop/config";
 import { ingestDesktopActivity } from "@/lib/desktop/ingest";
+import { desktopIngestSchema } from "@/lib/schemas/desktop-activity";
 import { createTestDb, seedUser, type TestUser } from "./db";
 import { actAs, useTestDb } from "./setup";
 
@@ -46,6 +56,11 @@ afterAll(async () => {
   await close();
 });
 
+/** Passe par le schéma de la route, comme un vrai envoi de l'app. */
+function ingest(userId: string, payload: unknown) {
+  return ingestDesktopActivity(db, userId, desktopIngestSchema.parse(payload));
+}
+
 async function rows() {
   return db.select().from(desktopActivity).where(eq(desktopActivity.userId, actor.id));
 }
@@ -63,10 +78,10 @@ describe("ingestion de l'app Mac", () => {
       urlHost: "github.com",
       urlPath: "/parade/paradeos/pulls",
     };
-    const first = await ingestDesktopActivity(db, actor.id, { device, segments: [segment] });
+    const first = await ingest(actor.id, { device, segments: [segment] });
     expect(first).toMatchObject({ ok: true, accepted: 1, classified: { suggested: 1 } });
 
-    const again = await ingestDesktopActivity(db, actor.id, {
+    const again = await ingest(actor.id, {
       device,
       segments: [{ ...segment, endedAt: at(8, 20) }],
     });
@@ -84,7 +99,7 @@ describe("ingestion de l'app Mac", () => {
       appBundleId: "com.tinyspeck.slackmacgap",
       level: "anonymous",
     });
-    const res = await ingestDesktopActivity(db, actor.id, {
+    const res = await ingest(actor.id, {
       device,
       segments: [
         {
@@ -112,12 +127,12 @@ describe("ingestion de l'app Mac", () => {
   });
 
   it("refuse un appareil rattaché à un autre compte", async () => {
-    const res = await ingestDesktopActivity(db, other.id, { device, segments: [] });
+    const res = await ingest(other.id, { device, segments: [] });
     expect(res).toMatchObject({ ok: false, status: 403 });
   });
 
   it("garde le projet choisi au retour de pause, que le classement ne touche plus", async () => {
-    await ingestDesktopActivity(db, actor.id, {
+    await ingest(actor.id, {
       device,
       segments: [
         {
@@ -139,7 +154,7 @@ describe("ingestion de l'app Mac", () => {
   });
 
   it("une nouvelle règle se répercute au reclassement", async () => {
-    await ingestDesktopActivity(db, actor.id, {
+    await ingest(actor.id, {
       device,
       segments: [
         {
@@ -179,5 +194,76 @@ describe("ingestion de l'app Mac", () => {
     expect(m.tracked).toBe(72);
     expect(m.toSort).toBe(7);
     expect(m.suggested).toBe(65);
+  });
+});
+
+describe("valider la journée", () => {
+  it("refuse tant qu'il reste plus de 5 min à trier", async () => {
+    const res = await validateDesktopDay({ date: "2026-12-04" });
+    expect(res.ok).toBe(false);
+    expect(!res.ok && res.message).toContain("7 min à trier");
+  });
+
+  it("valide après tri, attache les segments, puis rouvre", async () => {
+    const slack = (await rows()).find((r) => r.sourceRef.endsWith(":3"));
+    const assigned = await assignDesktopSegments({ segmentIds: [slack?.id], projectId: paradeos });
+    expect(assigned).toMatchObject({ ok: true, data: { updated: 1 } });
+
+    const res = await validateDesktopDay({ date: "2026-12-04" });
+    expect(res.ok).toBe(true);
+    const entries = await db.select().from(timeEntries).where(eq(timeEntries.userId, actor.id));
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.every((e) => e.source === "desktop" && e.kind === "actual")).toBe(true);
+    expect((await rows()).every((r) => r.timeEntryId !== null)).toBe(true);
+
+    const reopened = await reopenDesktopDay({ date: "2026-12-04" });
+    expect(reopened).toMatchObject({ ok: true, data: { deleted: entries.length } });
+    expect((await rows()).every((r) => r.timeEntryId === null)).toBe(true);
+  });
+
+  it("impute un bloc depuis le dialogue de créneau", async () => {
+    const blocks = await fetchDesktopBlocks(db, actor.id, new Date(at(0)), new Date(at(23)));
+    const first = blocks[0];
+    if (!first) throw new Error("bloc attendu");
+    const res = await createTimeEntry({
+      kind: "actual",
+      startAt: first.startAt.toISOString(),
+      endAt: first.endAt.toISOString(),
+      projectId: paradeos,
+      desktopSegmentIds: first.segmentIds,
+    });
+    expect(res.ok).toBe(true);
+    const [entry] = await db
+      .select()
+      .from(timeEntries)
+      .where(eq(timeEntries.id, (res.ok && res.data.id) || ""));
+    expect(entry?.source).toBe("desktop");
+    const again = await createTimeEntry({
+      kind: "actual",
+      startAt: first.startAt.toISOString(),
+      endAt: first.endAt.toISOString(),
+      desktopSegmentIds: first.segmentIds,
+    });
+    expect(again.ok).toBe(false);
+  });
+
+  it("exclure une app efface ce qui en a été capté et pas encore imputé", async () => {
+    await ingest(actor.id, {
+      device,
+      segments: [
+        {
+          ref: "9",
+          startedAt: at(15),
+          endedAt: at(15, 10),
+          kind: "active",
+          appBundleId: "com.spotify.client",
+          appName: "Spotify",
+          windowTitle: "Ma playlist",
+        },
+      ],
+    });
+    const res = await setAppPrivacy({ appBundleId: "com.spotify.client", level: "excluded" });
+    expect(res.ok).toBe(true);
+    expect((await rows()).some((r) => r.appBundleId === "com.spotify.client")).toBe(false);
   });
 });
