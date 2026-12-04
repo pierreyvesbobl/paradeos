@@ -15,7 +15,8 @@ ditto -c -k --keepParent "dist/Parade Temps.app" "$ZIP"
 
 sed -i '' "s/DESKTOP_LATEST_VERSION = \".*\"/DESKTOP_LATEST_VERSION = \"$VERSION\"/" ../lib/desktop/release.ts
 git add VERSION ../lib/desktop/release.ts
-git commit -m "chore(desktop): version $VERSION de l'app Mac"
+# Rien à commiter si la version était déjà inscrite (première publication).
+git diff --cached --quiet || git commit -m "chore(desktop): version $VERSION de l'app Mac"
 git tag "desktop-v$VERSION"
 git push origin HEAD "desktop-v$VERSION"
 
