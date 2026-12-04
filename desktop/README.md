@@ -21,6 +21,11 @@ Parade OS propose un projet pour chaque séance. On valide sa journée dans
    l'onglet actif, sans extension.
 6. Cocher **Lancer à l'ouverture de session**.
 
+Pas d'icône horloge ? Sur un MacBook à encoche, une barre de menus pleine
+cache les icônes qui débordent. Rouvrir l'app (Spotlight, « Parade Temps »)
+affiche sa fenêtre ; pour retrouver l'icône, retirer quelques icônes de la
+barre (Cmd + glisser hors de la barre).
+
 ## Ce qui est capté, et ce qui ne l'est pas
 
 - Capté : l'app au premier plan, le titre de sa fenêtre, l'hôte et le chemin
