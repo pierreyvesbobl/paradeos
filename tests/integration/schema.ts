@@ -9,6 +9,7 @@ export * from "@/db/schema/claude-activity";
 export * from "@/db/schema/contact-emails";
 export * from "@/db/schema/contacts";
 export * from "@/db/schema/coworking";
+export * from "@/db/schema/desktop-activity";
 export * from "@/db/schema/dougs";
 export * from "@/db/schema/drive-files";
 export * from "@/db/schema/drive-folders";

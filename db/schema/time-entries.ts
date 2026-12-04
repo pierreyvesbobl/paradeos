@@ -14,8 +14,15 @@ export const timeEntryKind = pgEnum("time_entry_kind", ["planned", "actual"]);
  *  - calendar    : miroir d'un event Google Calendar attribué (cf. `attributeCalendarEvent`)
  *  - claude_code : imputé par l'humain depuis un bloc d'activité Claude Code
  *                  (cf. claude_code_activity.time_entry_id) — jamais écrit par le mod
+ *  - desktop     : validé par l'humain depuis l'activité de l'app Mac Parade Temps
+ *                  (cf. desktop_activity.time_entry_id)
  */
-export const timeEntrySource = pgEnum("time_entry_source", ["manual", "calendar", "claude_code"]);
+export const timeEntrySource = pgEnum("time_entry_source", [
+  "manual",
+  "calendar",
+  "claude_code",
+  "desktop",
+]);
 
 /**
  * Créneaux de planification a priori (`planned`) et de réalisation
