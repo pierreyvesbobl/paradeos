@@ -1,13 +1,14 @@
 "use client";
 
-import { CalendarDots, ChartBar } from "@phosphor-icons/react";
+import { CalendarDots, ChartBar, Tray } from "@phosphor-icons/react";
 import Link from "@/components/link";
 import { cn } from "@/lib/utils";
 
-type Tab = "planning" | "rapport";
+type Tab = "planning" | "tri" | "rapport";
 
 const TABS: { key: Tab; href: string; label: string; icon: typeof CalendarDots }[] = [
   { key: "planning", href: "/temps?tab=planning", label: "Planning", icon: CalendarDots },
+  { key: "tri", href: "/temps?tab=tri", label: "Tri", icon: Tray },
   { key: "rapport", href: "/temps?tab=rapport", label: "Rapport", icon: ChartBar },
 ];
 
