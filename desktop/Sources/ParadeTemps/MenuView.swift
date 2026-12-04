@@ -23,7 +23,7 @@ struct MenuView: View {
                 HStack {
                     Button("Planning") { state.open("/temps?tab=planning") }
                     Button("Tri") { state.open("/temps?tab=tri") }
-                    Button("Réglages") { state.open("/settings/integrations#parade-temps") }
+                    Button("Réglages") { state.open("/settings/integrations?tab=claude") }
                 }
             } else {
                 signInSection

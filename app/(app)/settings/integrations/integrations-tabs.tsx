@@ -10,7 +10,7 @@ const TABS = [
   { value: "compta", label: "Compta", icon: Money },
   { value: "google", label: "Google", icon: Cloud },
   { value: "api", label: "API & LLM", icon: Key },
-  { value: "claude", label: "Claude Code", icon: TerminalWindow },
+  { value: "claude", label: "Suivi du temps", icon: TerminalWindow },
 ] as const;
 type TabValue = (typeof TABS)[number]["value"];
 

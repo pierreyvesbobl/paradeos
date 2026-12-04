@@ -14,6 +14,7 @@ import { CalendarTimeSection } from "./calendar-time-section";
 import { CandidaturesSection } from "./candidatures-section";
 import { ClaudeModSection } from "./claude-mod-section";
 import { CoworkingAutoSendSection } from "./coworking-autosend-section";
+import { DesktopAppSection } from "./desktop-app-section";
 import { DevAutoConfirmSection } from "./dev-auto-confirm-section";
 import { DougsSection } from "./dougs-section";
 import { DriveTranscriptsSection } from "./drive-transcripts-section";
@@ -166,7 +167,12 @@ export default async function IntegrationsSettingsPage({
     </>
   );
 
-  const claudeTab = <ClaudeModSection userId={user.id} />;
+  const claudeTab = (
+    <div className="space-y-6">
+      <DesktopAppSection userId={user.id} />
+      <ClaudeModSection userId={user.id} />
+    </div>
+  );
 
   return (
     <div className="space-y-6">
