@@ -29,6 +29,10 @@
     {
       "path": "/api/cron/refresh-calendar-events",
       "schedule": "15 5 * * *"
+    },
+    {
+      "path": "/api/cron/desktop-maintenance",
+      "schedule": "30 2 * * *"
     }
   ]
 }

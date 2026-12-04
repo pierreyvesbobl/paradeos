@@ -16,6 +16,7 @@ import { fetchDesktopBlocks } from "@/lib/desktop/blocks";
 import { classifyUserActivity } from "@/lib/desktop/classify-db";
 import { dayMinutes } from "@/lib/desktop/config";
 import { ingestDesktopActivity } from "@/lib/desktop/ingest";
+import { purgeDesktopDetails } from "@/lib/desktop/retention";
 import { desktopIngestSchema } from "@/lib/schemas/desktop-activity";
 import { createTestDb, seedUser, type TestUser } from "./db";
 import { actAs, useTestDb } from "./setup";
@@ -265,5 +266,20 @@ describe("valider la journée", () => {
     const res = await setAppPrivacy({ appBundleId: "com.spotify.client", level: "excluded" });
     expect(res.ok).toBe(true);
     expect((await rows()).some((r) => r.appBundleId === "com.spotify.client")).toBe(false);
+  });
+
+  it("efface le détail des segments validés au-delà de la rétention", async () => {
+    const before = await rows();
+    const imputed = before.filter((r) => r.timeEntryId !== null);
+    expect(imputed.length).toBeGreaterThan(0);
+    const early = await purgeDesktopDetails(db, 7, new Date(Date.UTC(2026, 11, 6)));
+    expect(early.purged).toBe(0);
+    const res = await purgeDesktopDetails(db, 7, new Date(Date.UTC(2026, 11, 20)));
+    expect(res.purged).toBe(imputed.length);
+    const after = (await rows()).filter((r) => r.timeEntryId !== null);
+    expect(after.every((r) => r.windowTitle === null && r.urlHost === null && r.purgedAt)).toBe(
+      true,
+    );
+    expect(after.every((r) => r.projectId !== null || r.matchStatus !== "manual")).toBe(true);
   });
 });

@@ -154,6 +154,11 @@ export const SETTING_KEYS = {
    */
   CALENDAR_AUTO_TIME_ENABLED: "CALENDAR_AUTO_TIME_ENABLED",
   /**
+   * Jours de conservation du détail (titre, adresse) des segments de l'app
+   * Mac après validation (cf. lib/desktop/retention.ts). Absent : 7.
+   */
+  DESKTOP_RETENTION_DAYS: "DESKTOP_RETENTION_DAYS",
+  /**
    * Archivage Gmail des fils dont toutes les tâches liées sont terminées
    * (cf. lib/gmail/auto-archive.ts). Absent ou "true" : actif ; "false" :
    * coupé. Le fil est retiré de la boîte de réception, jamais supprimé.
