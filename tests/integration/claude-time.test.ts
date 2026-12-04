@@ -189,7 +189,7 @@ describe("track_claude_time", () => {
     expect(await db.select().from(timeEntries)).toHaveLength(0);
     const stats = await getGlobalTimeStats(new Date(at(0)), new Date(at(23)));
     expect(stats.totals.actualMinutes).toBe(0);
-    expect(stats.bySource).toEqual({ manual: 0, calendar: 0, claude_code: 0 });
+    expect(stats.bySource).toEqual({ manual: 0, calendar: 0, claude_code: 0, desktop: 0 });
     expect((await getProjectTimeStats(z)).totals.actualMinutes).toBe(0);
   });
 

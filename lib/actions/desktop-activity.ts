@@ -25,7 +25,7 @@ import { attachClaudeSegments, fetchClaudeBlocks } from "@/lib/time/claude-block
  */
 
 /** Au-delà, la journée ne peut pas être validée : il reste trop à trier. */
-export const MAX_UNSORTED_MINUTES = 5;
+const MAX_UNSORTED_MINUTES = 5;
 /** Fenêtre rejouée après une nouvelle règle ou un tri manuel. */
 const RECLASSIFY_DAYS = 30;
 
