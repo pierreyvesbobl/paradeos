@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { timeEntries } from "@/db/schema/time-entries";
 import { action } from "@/lib/actions/action";
 import { db } from "@/lib/db/server";
+import { attachDesktopSegments, claimableDesktopSegments } from "@/lib/desktop/blocks";
 import {
   createTimeEntrySchema,
   deleteTimeEntrySchema,
@@ -22,7 +23,11 @@ export const createTimeEntry = action(createTimeEntrySchema, async ({ input, use
   // clic) ne doit pas produire un second créneau.
   const segmentIds = input.claudeSegmentIds ?? [];
   const segments = await claimableClaudeSegments(conn, user.id, segmentIds);
-  if (segmentIds.length > 0 && segments.length === 0) {
+  const desktopIds = input.desktopSegmentIds ?? [];
+  const desktop = await claimableDesktopSegments(conn, user.id, desktopIds);
+  if (
+    desktopIds.length > 0 ? desktop.length === 0 : segmentIds.length > 0 && segments.length === 0
+  ) {
     throw new Error("Ce bloc d'activité a déjà été imputé.");
   }
 
@@ -39,8 +44,8 @@ export const createTimeEntry = action(createTimeEntrySchema, async ({ input, use
       projectId: input.projectId ?? null,
       contactId: input.contactId ?? null,
       color: input.color ?? null,
-      source: segments.length > 0 ? "claude_code" : "manual",
-      sourceRef: segments[0]?.sourceRef ?? null,
+      source: desktop.length > 0 ? "desktop" : segments.length > 0 ? "claude_code" : "manual",
+      sourceRef: desktop[0]?.sourceRef ?? segments[0]?.sourceRef ?? null,
     })
     .returning({ id: timeEntries.id });
 
@@ -48,6 +53,11 @@ export const createTimeEntry = action(createTimeEntrySchema, async ({ input, use
     await attachClaudeSegments(
       conn,
       segments.map((s) => s.id),
+      row.id,
+    );
+    await attachDesktopSegments(
+      conn,
+      desktop.map((s) => s.id),
       row.id,
     );
   }

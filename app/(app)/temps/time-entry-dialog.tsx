@@ -1,6 +1,6 @@
 "use client";
 
-import { Terminal } from "@phosphor-icons/react";
+import { Desktop, Terminal } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -48,6 +48,10 @@ type Defaults = {
   claudeSegmentIds?: string[];
   /** Ce que le bloc montrait (projet, dépôt ou dossier), pour le bandeau. */
   claudeLabel?: string | null;
+  /** Création depuis un bloc de l'app Mac Parade Temps (cf. lib/desktop/blocks.ts). */
+  desktopSegmentIds?: string[];
+  /** Apps et sites du bloc, pour le bandeau (« Cursor 40 min, github.com 12 min »). */
+  desktopSummary?: string | null;
 };
 
 type Props = {
@@ -97,6 +101,7 @@ export function TimeEntryDialog({
   }
 
   const fromClaude = mode === "create" && (defaults.claudeSegmentIds?.length ?? 0) > 0;
+  const fromDesktop = mode === "create" && (defaults.desktopSegmentIds?.length ?? 0) > 0;
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -108,6 +113,7 @@ export function TimeEntryDialog({
           ? await createTimeEntry({
               ...payload,
               claudeSegmentIds: fromClaude ? defaults.claudeSegmentIds : undefined,
+              desktopSegmentIds: fromDesktop ? defaults.desktopSegmentIds : undefined,
             })
           : await updateTimeEntry({ ...payload, id: defaults.id ?? "" });
 
@@ -163,7 +169,22 @@ export function TimeEntryDialog({
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="space-y-4">
-          {fromClaude ? (
+          {fromDesktop ? (
+            <p
+              className="flex items-start gap-2 rounded-md px-3 py-2 text-[12px] leading-snug"
+              style={{
+                background: "var(--ds-tint-blue-bg)",
+                color: "var(--ds-tint-blue-text)",
+              }}
+            >
+              <Desktop size={14} weight="duotone" className="mt-0.5 shrink-0" />
+              <span>
+                Activité captée par l'app Mac
+                {defaults.desktopSummary ? ` : ${defaults.desktopSummary}` : ""}. Choisis le projet,
+                ajuste les bornes si besoin, puis enregistre : le bloc entre dans le réalisé.
+              </span>
+            </p>
+          ) : fromClaude ? (
             <p
               className="flex items-start gap-2 rounded-md px-3 py-2 text-[12px] leading-snug"
               style={{

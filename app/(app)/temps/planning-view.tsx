@@ -14,6 +14,8 @@ import {
 } from "@/lib/db/queries/calendar";
 import { claudeBlockTitle, getClaudeBlocksForUser } from "@/lib/db/queries/claude-activity";
 import { db } from "@/lib/db/server";
+import { absorbClaudeBlocks, fetchDesktopBlocks } from "@/lib/desktop/blocks";
+import { parisDate } from "@/lib/desktop/day";
 import { formatDuration, formatPersonName } from "@/lib/format";
 import { WeekView } from "./week-view";
 
@@ -38,7 +40,7 @@ export async function PlanningView({ week }: { week?: string }) {
   const weekEnd = addDays(weekStart, 7);
 
   const conn = await db();
-  const [entries, taskList, projectList, contactList, googleEvents, claudeBlocks] =
+  const [entries, taskList, projectList, contactList, googleEvents, rawClaudeBlocks, rawDesktop] =
     await Promise.all([
       conn
         .select({
@@ -53,6 +55,7 @@ export async function PlanningView({ week }: { week?: string }) {
           contactId: timeEntries.contactId,
           color: timeEntries.color,
           googleEventId: timeEntries.googleEventId,
+          source: timeEntries.source,
         })
         .from(timeEntries)
         .where(
@@ -81,7 +84,18 @@ export async function PlanningView({ week }: { week?: string }) {
       // Signal Claude Code pas encore tranché : affiché en fantôme, un clic
       // en fait un créneau. Rien n'entre dans le réalisé tant qu'on n'a pas cliqué.
       getClaudeBlocksForUser(user.id, weekStart, weekEnd),
+      // Activité de l'app Mac pas encore validée (cf. lib/desktop/blocks.ts).
+      fetchDesktopBlocks(conn, user.id, weekStart, weekEnd),
     ]);
+  // Une séance vue par Claude Code et par l'app Mac sur le même projet ne
+  // s'affiche (et ne s'impute) qu'une fois, dans le bloc de l'app Mac.
+  const { desktop: desktopBlocks, claude: claudeBlocks } = absorbClaudeBlocks(
+    rawDesktop,
+    rawClaudeBlocks,
+  );
+  const desktopValidatedDays = [
+    ...new Set(entries.filter((e) => e.source === "desktop").map((e) => parisDate(e.startAt))),
+  ];
 
   // Projets reconnus sur les rendez-vous pas encore imputés (cf.
   // lib/time/calendar-attach.ts) : affichés sur le rendez-vous, un clic pose le créneau.
@@ -202,6 +216,12 @@ export async function PlanningView({ week }: { week?: string }) {
           endAt: b.endAt.toISOString(),
           minutes: b.minutes,
         }))}
+        desktopBlocks={desktopBlocks.map((b) => ({
+          ...b,
+          startAt: b.startAt.toISOString(),
+          endAt: b.endAt.toISOString(),
+        }))}
+        desktopValidatedDays={desktopValidatedDays}
         tasks={taskList}
         projects={projectList}
         contacts={contactList.map((c) => ({

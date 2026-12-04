@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Sparkle, Terminal } from "@phosphor-icons/react";
+import { Desktop, Plus, Sparkle, Terminal } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   type AttributionDialogEvent,
   CalendarEventAttributionDialog,
 } from "./calendar-event-attribution-dialog";
+import { DesktopDayActions } from "./desktop-day-actions";
 import { TimeEntryDialog } from "./time-entry-dialog";
 
 type EventTint = "blue" | "green" | "mauve" | "orange" | "red";
@@ -88,11 +89,32 @@ export type ClaudeBlockSerialized = {
   minutes: number;
 };
 
+/**
+ * Bloc d'activité de l'app Mac pas encore validé (cf. lib/desktop/blocks.ts).
+ * `suggested` : un projet est proposé ; `toSort` : rien de sûr, à trier.
+ */
+export type DesktopBlockSerialized = {
+  id: string;
+  segmentIds: string[];
+  claudeSegmentIds: string[];
+  status: "suggested" | "toSort";
+  projectId: string | null;
+  projectName: string | null;
+  startAt: string;
+  endAt: string;
+  minutes: number;
+  apps: { label: string; minutes: number }[];
+  reasons: string[];
+};
+
 type Props = {
   weekStartIso: string;
   entries: EntrySerialized[];
   googleEvents: GoogleEventSerialized[];
   claudeBlocks: ClaudeBlockSerialized[];
+  desktopBlocks: DesktopBlockSerialized[];
+  /** Jours (YYYY-MM-DD, local) qui ont déjà des créneaux validés depuis l'app Mac. */
+  desktopValidatedDays: string[];
   tasks: { id: string; title: string }[];
   projects: { id: string; name: string }[];
   contacts: { id: string; label: string }[];
@@ -123,6 +145,8 @@ export function WeekView({
   entries,
   googleEvents,
   claudeBlocks,
+  desktopBlocks,
+  desktopValidatedDays,
   tasks,
   projects,
   contacts,
@@ -149,6 +173,8 @@ export function WeekView({
         defaults: { startAt: string; endAt: string };
         /** Création depuis un bloc Claude Code : préremplissage + imputation. */
         claude?: ClaudeBlockSerialized;
+        /** Création depuis un bloc de l'app Mac. */
+        desktop?: DesktopBlockSerialized;
       }
     | { mode: "edit"; entry: EntrySerialized }
     | null
@@ -342,6 +368,7 @@ export function WeekView({
             const today = isSameDay(d, new Date());
             const minutes = dayActualMinutes(d, optimistic);
             const claudeMinutes = dayClaudeMinutes(d, claudeBlocks);
+            const desktop = dayDesktopMinutes(d, desktopBlocks);
             return (
               <div
                 key={d.toISOString()}
@@ -378,6 +405,13 @@ export function WeekView({
                     {formatDuration(claudeMinutes)} à imputer
                   </p>
                 ) : null}
+                <DesktopDayActions
+                  date={isoLocalDay(d)}
+                  suggestedMinutes={desktop.suggested}
+                  toSortMinutes={desktop.toSort}
+                  validated={desktopValidatedDays.includes(isoLocalDay(d))}
+                  future={d.getTime() > Date.now()}
+                />
               </div>
             );
           })}
@@ -406,6 +440,7 @@ export function WeekView({
               entries={optimistic}
               googleEvents={googleEvents}
               claudeBlocks={claudeBlocks}
+              desktopBlocks={desktopBlocks}
               entryDragId={entryDrag?.id ?? null}
               createDrag={createDrag?.dayIndex === dayIndex ? createDrag : null}
               onEntryClick={onEntryClick}
@@ -428,6 +463,16 @@ export function WeekView({
                     endAt: localInput(new Date(b.endAt)),
                   },
                   claude: b,
+                })
+              }
+              onDesktopBlockClick={(b) =>
+                setDialogState({
+                  mode: "create",
+                  defaults: {
+                    startAt: localInput(new Date(b.startAt)),
+                    endAt: localInput(new Date(b.endAt)),
+                  },
+                  desktop: b,
                 })
               }
               startEntryDrag={startEntryDrag}
@@ -469,13 +514,16 @@ export function WeekView({
                   kind: "actual",
                   startAt: dialogState.defaults.startAt,
                   endAt: dialogState.defaults.endAt,
-                  title: dialogState.claude?.title ?? "",
+                  title: dialogState.desktop?.projectName ?? dialogState.claude?.title ?? "",
                   description: "",
                   taskId: "",
-                  projectId: dialogState.claude?.projectId ?? "",
+                  projectId: dialogState.desktop?.projectId ?? dialogState.claude?.projectId ?? "",
                   contactId: "",
-                  claudeSegmentIds: dialogState.claude?.segmentIds,
+                  claudeSegmentIds:
+                    dialogState.desktop?.claudeSegmentIds ?? dialogState.claude?.segmentIds,
                   claudeLabel: dialogState.claude?.label,
+                  desktopSegmentIds: dialogState.desktop?.segmentIds,
+                  desktopSummary: dialogState.desktop ? appsSummary(dialogState.desktop) : null,
                 }
               : {
                   id: dialogState.entry.id,
@@ -501,11 +549,13 @@ function DayColumn({
   entries,
   googleEvents,
   claudeBlocks,
+  desktopBlocks,
   entryDragId,
   createDrag,
   onEntryClick,
   onGoogleEventClick,
   onClaudeBlockClick,
+  onDesktopBlockClick,
   startEntryDrag,
   startCreateDrag,
 }: {
@@ -514,11 +564,13 @@ function DayColumn({
   entries: EntrySerialized[];
   googleEvents: GoogleEventSerialized[];
   claudeBlocks: ClaudeBlockSerialized[];
+  desktopBlocks: DesktopBlockSerialized[];
   entryDragId: string | null;
   createDrag: CreateDrag | null;
   onEntryClick: (entry: EntrySerialized) => void;
   onGoogleEventClick: (event: GoogleEventSerialized) => void;
   onClaudeBlockClick: (block: ClaudeBlockSerialized) => void;
+  onDesktopBlockClick: (block: DesktopBlockSerialized) => void;
   startEntryDrag: (
     e: React.PointerEvent<HTMLElement>,
     entry: EntrySerialized,
@@ -529,6 +581,9 @@ function DayColumn({
   const dayEntries = entries.filter((e) => isSameDay(new Date(e.startAt), day));
   const dayGoogleEvents = googleEvents.filter((e) => isSameDay(new Date(e.startAt), day));
   const dayClaudeBlocks = claudeBlocks.filter((b) => isSameDay(new Date(b.startAt), day));
+  const dayDesktopBlocks = desktopBlocks.filter(
+    (b) => isSameDay(new Date(b.startAt), day) && b.minutes >= MIN_DESKTOP_BLOCK_MINUTES,
+  );
   const now = new Date();
   const isToday = isSameDay(day, now);
   const nowMinutes = (now.getHours() - HOURS_START) * 60 + now.getMinutes();
@@ -597,12 +652,69 @@ function DayColumn({
           ...dayEntries.map((e) => ({ id: e.id, startAt: e.startAt, endAt: e.endAt })),
           ...dayGoogleEvents.map((g) => ({ id: g.id, startAt: g.startAt, endAt: g.endAt })),
           ...dayClaudeBlocks.map((b) => ({ id: b.id, startAt: b.startAt, endAt: b.endAt })),
+          ...dayDesktopBlocks.map((b) => ({ id: b.id, startAt: b.startAt, endAt: b.endAt })),
         ];
         const layout = layoutDayEntries(layoutItems);
         const gutter = 2;
 
         return (
           <>
+            {/* Activité de l'app Mac — proposée (bleu) ou à trier (orange), clic = créneau */}
+            {dayDesktopBlocks.map((b) => {
+              const start = new Date(b.startAt);
+              const end = new Date(b.endAt);
+              const startMinutes = (start.getHours() - HOURS_START) * 60 + start.getMinutes();
+              const durationMinutes = Math.max(
+                15,
+                Math.round((end.getTime() - start.getTime()) / 60_000),
+              );
+              const visibleStart = Math.max(0, startMinutes);
+              const visibleEnd = Math.min(
+                (HOURS_END - HOURS_START) * 60,
+                startMinutes + durationMinutes,
+              );
+              if (visibleEnd <= visibleStart) return null;
+              const top = (visibleStart / 60) * HOUR_HEIGHT;
+              const height = ((visibleEnd - visibleStart) / 60) * HOUR_HEIGHT - 2;
+              const slot = layout.get(b.id) ?? { lane: 0, lanes: 1 };
+              const widthPct = 100 / slot.lanes;
+              const leftPct = slot.lane * widthPct;
+              const tint = b.status === "suggested" ? "blue" : "orange";
+              const label = b.status === "suggested" ? (b.projectName ?? "Projet") : "À trier";
+              return (
+                <button
+                  type="button"
+                  key={b.id}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDesktopBlockClick(b);
+                  }}
+                  className="absolute z-1 cursor-pointer overflow-hidden rounded-md border border-dashed px-1.5 py-1 text-left text-[10px] leading-tight transition-colors hover:border-solid"
+                  style={{
+                    top,
+                    height,
+                    left: `calc(${leftPct}% + 2px)`,
+                    width: `calc(${widthPct}% - ${gutter + 2}px)`,
+                    borderColor: `var(--ds-tint-${tint}-dot)`,
+                    color: `var(--ds-tint-${tint}-text)`,
+                    background: `var(--ds-tint-${tint}-bg)`,
+                  }}
+                  title={`${label} · ${formatDuration(b.minutes)} — ${appsSummary(b)}${
+                    b.reasons.length > 0 ? ` (${b.reasons.join(", ")})` : ""
+                  } — clic pour imputer`}
+                >
+                  <p className="flex items-center gap-1 truncate font-medium text-[11px]">
+                    <Desktop size={11} weight="duotone" className="shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </p>
+                  <p className="truncate text-[9px] tabular-nums opacity-80">
+                    {formatHm(start)}–{formatHm(end)} ·{" "}
+                    {b.status === "suggested" ? "proposé" : (b.apps[0]?.label ?? "à trier")}
+                  </p>
+                </button>
+              );
+            })}
             {/* Activité Claude Code à imputer — fantôme hachuré, clic = créneau */}
             {dayClaudeBlocks.map((b) => {
               const start = new Date(b.startAt);
@@ -835,6 +947,26 @@ function CategoryLegend() {
         />
         Claude Code à imputer
       </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          className="inline-block size-2.5 rounded-[3px] border border-dashed"
+          style={{
+            borderColor: "var(--ds-tint-blue-dot)",
+            background: "var(--ds-tint-blue-bg)",
+          }}
+        />
+        App Mac : proposé
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          className="inline-block size-2.5 rounded-[3px] border border-dashed"
+          style={{
+            borderColor: "var(--ds-tint-orange-dot)",
+            background: "var(--ds-tint-orange-bg)",
+          }}
+        />
+        App Mac : à trier
+      </span>
     </div>
   );
 }
@@ -916,6 +1048,31 @@ function dayClaudeMinutes(day: Date, blocks: ClaudeBlockSerialized[]): number {
   return blocks
     .filter((b) => isSameDay(new Date(b.startAt), day))
     .reduce((acc, b) => acc + b.minutes, 0);
+}
+
+/** Sous ce seuil, un bloc isolé reste dans l'onglet Tri, pas dans la grille. */
+const MIN_DESKTOP_BLOCK_MINUTES = 2;
+
+/** Activité de l'app Mac non validée sur la journée, par état. */
+function dayDesktopMinutes(
+  day: Date,
+  blocks: DesktopBlockSerialized[],
+): { suggested: number; toSort: number } {
+  const out = { suggested: 0, toSort: 0 };
+  for (const b of blocks) {
+    if (!isSameDay(new Date(b.startAt), day)) continue;
+    if (b.status === "suggested") out.suggested += b.minutes;
+    else out.toSort += b.minutes;
+  }
+  return out;
+}
+
+function appsSummary(b: DesktopBlockSerialized): string {
+  return b.apps.map((a) => `${a.label} ${formatDuration(a.minutes)}`).join(", ");
+}
+
+function isoLocalDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function isSameDay(a: Date, b: Date): boolean {

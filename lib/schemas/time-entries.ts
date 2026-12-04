@@ -53,10 +53,14 @@ export const timeEntryBaseSchema = z
 /**
  * `claudeSegmentIds` : le créneau est imputé depuis un bloc d'activité
  * Claude Code ; ces segments en sortent de la grille « à imputer ».
+ * `desktopSegmentIds` : idem pour un bloc de l'app Mac Parade Temps.
  */
 export const createTimeEntrySchema = z.intersection(
   timeEntryBaseSchema,
-  z.object({ claudeSegmentIds: z.array(z.string().uuid()).max(200).optional() }),
+  z.object({
+    claudeSegmentIds: z.array(z.string().uuid()).max(200).optional(),
+    desktopSegmentIds: z.array(z.string().uuid()).max(2000).optional(),
+  }),
 );
 export const updateTimeEntrySchema = z.intersection(
   timeEntryBaseSchema,
