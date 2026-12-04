@@ -41,6 +41,9 @@ function isAllowedRedirectUri(raw: string): boolean {
   }
   if (url.hash) return false;
   if (url.protocol === "https:") return true;
+  // App Mac Parade Temps (desktop/) : schéma privé enregistré par l'app,
+  // qui reçoit le code d'autorisation (RFC 8252 §7.1).
+  if (url.protocol === "paradetemps:") return true;
   if (url.protocol === "http:") return url.hostname === "localhost" || url.hostname === "127.0.0.1";
   return false;
 }
