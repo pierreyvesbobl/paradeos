@@ -13,6 +13,8 @@ import { type NextRequest, NextResponse } from "next/server";
 // en transport HTTP — pas de cookie de session, auth via
 // `Authorization: Bearer paradeos_pat_…` ou un access token OAuth
 // (cf. resolveMcpAuth dans la route).
+// `/api/desktop` est appelé par l'app Mac « Parade Temps » (desktop/) :
+// même Bearer que `/api/mcp` (cf. lib/desktop/route-auth.ts).
 // `/.well-known` et `/api/oauth` sont les endpoints de découverte et
 // d'échange OAuth : ils DOIVENT rester accessibles sans session, c'est
 // tout l'intérêt — un client anonyme y découvre comment s'authentifier.
@@ -24,6 +26,7 @@ const PUBLIC_ROUTES = [
   "/auth/callback",
   "/auth/confirm",
   "/api/cron",
+  "/api/desktop",
   "/api/dougs/sync-cookie",
   "/api/linkedin/ingest",
   "/api/mcp",
