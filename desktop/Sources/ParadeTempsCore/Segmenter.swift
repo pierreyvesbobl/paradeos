@@ -122,7 +122,8 @@ public final class Segmenter {
             // Le titre peut rester le même alors que le chemin change (SPA).
             cur.urlPath = s.urlPath ?? cur.urlPath
             current = cur
-            events.append(.upsert(cur))
+            // Envoyé à la seconde près : sous la seconde, début = fin, refusé.
+            if cur.endedAt.timeIntervalSince(cur.startedAt) >= 1 { events.append(.upsert(cur)) }
             return events
         }
 

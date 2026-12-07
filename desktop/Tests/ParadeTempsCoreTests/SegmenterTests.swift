@@ -31,6 +31,13 @@ final class SegmenterTests: XCTestCase {
         XCTAssertEqual(seg.current?.ref, "2")
     }
 
+    func testSubSecondExtensionIsNotSent() {
+        let seg = makeSegmenter()
+        _ = seg.ingest(sample(0))
+        XCTAssertTrue(upserts(seg.ingest(sample(0.4))).isEmpty)
+        XCTAssertEqual(upserts(seg.ingest(sample(5))).count, 1)
+    }
+
     func testIdleTrimsToLastInteractionAndAsksOnReturn() {
         let seg = makeSegmenter()
         _ = seg.ingest(sample(0))

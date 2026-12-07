@@ -43,9 +43,24 @@ export const desktopDeviceSchema = z.object({
   appVersion: z.string().trim().max(40).nullish(),
 });
 
+/**
+ * Un segment invalide (par exemple d'une durée inférieure à la seconde,
+ * que l'app arrondit à début = fin) est écarté, sans faire refuser le lot :
+ * sinon la file de l'app reste bloquée sur lui indéfiniment.
+ */
+const segmentsSchema = z
+  .array(z.unknown())
+  .max(MAX_SEGMENTS_PER_BATCH)
+  .transform((items) =>
+    items.flatMap((item) => {
+      const r = desktopSegmentSchema.safeParse(item);
+      return r.success ? [r.data] : [];
+    }),
+  );
+
 export const desktopIngestSchema = z.object({
   device: desktopDeviceSchema,
-  segments: z.array(desktopSegmentSchema).max(MAX_SEGMENTS_PER_BATCH),
+  segments: segmentsSchema,
 });
 
 export type DesktopIngestPayload = z.infer<typeof desktopIngestSchema>;

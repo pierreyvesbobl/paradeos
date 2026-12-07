@@ -127,6 +127,14 @@ describe("ingestion de l'app Mac", () => {
     expect(slack).toMatchObject({ appName: "Slack", windowTitle: null, urlHost: null });
   });
 
+  it("écarte un segment sans durée sans refuser le lot", async () => {
+    const res = await ingest(actor.id, {
+      device,
+      segments: [{ ref: "z1", startedAt: at(7), endedAt: at(7), kind: "active", appName: "Dock" }],
+    });
+    expect(res).toMatchObject({ ok: true, accepted: 0 });
+  });
+
   it("refuse un appareil rattaché à un autre compte", async () => {
     const res = await ingest(other.id, { device, segments: [] });
     expect(res).toMatchObject({ ok: false, status: 403 });
