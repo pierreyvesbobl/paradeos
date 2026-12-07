@@ -121,6 +121,27 @@ describe("indices", () => {
     expect(out).toMatchObject({ status: "suggested", projectId: "paradeos" });
   });
 
+  it("nom du client seul : rattache s'il n'a qu'un projet ouvert", () => {
+    const ocea = {
+      id: "ocea",
+      name: "Groupe Océa - Formation",
+      entityId: "e1",
+      entityName: "Groupe Océa",
+    };
+    const claude = seg({
+      appBundleId: "com.anthropic.claudefordesktop",
+      windowTitle: "Notes Océa - Claude",
+    });
+    expect(classifySegment(claude, { ...empty, openProjects: [ocea] })).toMatchObject({
+      status: "suggested",
+      projectId: "ocea",
+    });
+    const other = { ...ocea, id: "ocea2", name: "Groupe Océa - Site" };
+    expect(classifySegment(claude, { ...empty, openProjects: [ocea, other] }).status).toBe(
+      "unmatched",
+    );
+  });
+
   it("site déployé d'un dépôt relié, aperçus compris", () => {
     const remote = "github.com/parade/thermigo-landing";
     expect(hostDeploysRepo("thermigo-landing.vercel.app", remote)).toBe(true);

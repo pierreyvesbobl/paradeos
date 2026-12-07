@@ -49,6 +49,13 @@ export const DESKTOP_SIGNAL_WEIGHT: Record<DesktopSignalKind, number> = {
   title_entity: 0.5,
 };
 
+/**
+ * Nom d'un client qui n'a qu'un projet ouvert : ici on propose seulement
+ * (l'humain valide sa journée), on peut donc rattacher sur ce seul indice,
+ * là où les réunions s'arrêtent à 0,6.
+ */
+const TITLE_SOLE_ENTITY = 0.8;
+
 /** Claude Code actif pendant qu'on lit autre chose : un indice, pas une preuve. */
 const CLAUDE_CODE_WEAK = 0.4;
 
@@ -282,6 +289,13 @@ function titleNamesRepo(title: string, remote: string): boolean {
   return ` ${foldName(title)} `.includes(` ${base} `);
 }
 
+/** Le projet est-il le seul projet ouvert de son client ? */
+function soleProjectOfEntity(projectId: string, projects: NamedProject[]): boolean {
+  const entityId = projects.find((p) => p.id === projectId)?.entityId;
+  if (!entityId) return false;
+  return projects.filter((p) => p.entityId === entityId).length === 1;
+}
+
 export function desktopSignals(
   seg: DesktopSegment,
   ctx: ClassifierContext,
@@ -342,8 +356,15 @@ export function desktopSignals(
 
   if (seg.windowTitle) {
     for (const s of titleSignals(seg.windowTitle, ctx.openProjects)) {
-      if (s.kind === "title_project" || s.kind === "title_entity") {
+      if (s.kind === "title_project") {
         out.push({ projectId: s.projectId, kind: s.kind, weight: s.weight });
+      } else if (s.kind === "title_entity") {
+        const sole = soleProjectOfEntity(s.projectId, ctx.openProjects);
+        out.push({
+          projectId: s.projectId,
+          kind: s.kind,
+          weight: sole ? TITLE_SOLE_ENTITY : s.weight,
+        });
       }
     }
   }
