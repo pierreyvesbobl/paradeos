@@ -15,7 +15,8 @@ import { foldName } from "@/lib/repos/link";
  *  1. Les règles posées par l'humain (personnelles, puis d'équipe) : une
  *     règle qui correspond est sûre, elle affecte ou écarte.
  *  2. Les indices déjà connus de Parade OS, cumulés par `decideProject`
- *     (0,8 et aucun rival au-dessus de 0,3) : dépôt GitHub ouvert, dépôt
+ *     (0,8 et aucun rival au-dessus de 0,3) : dépôt GitHub ouvert, site
+ *     déployé d'un dépôt (<dépôt>.vercel.app…), dépôt
  *     nommé dans un éditeur ou un terminal, Claude Code actif au même moment
  *     sur un projet, visio pendant un rendez-vous rattaché, nom de projet ou
  *     de client dans le titre.
@@ -26,6 +27,7 @@ import { foldName } from "@/lib/repos/link";
 
 export type DesktopSignalKind =
   | "repo_url"
+  | "repo_host"
   | "repo_title"
   | "claude_code"
   | "calendar"
@@ -35,6 +37,8 @@ export type DesktopSignalKind =
 export const DESKTOP_SIGNAL_WEIGHT: Record<DesktopSignalKind, number> = {
   /** github.com/<org>/<repo> d'un dépôt relié : on est dans ce projet. */
   repo_url: 0.9,
+  /** Site déployé d'un dépôt relié (<dépôt>.vercel.app, aperçus compris). */
+  repo_host: 0.9,
   /** Éditeur ou terminal dont le titre nomme un dépôt relié. */
   repo_title: 0.8,
   /** Claude Code travaille sur ce projet au même moment (éditeur/terminal). */
@@ -51,6 +55,7 @@ const CLAUDE_CODE_WEAK = 0.4;
 export const SIGNAL_LABEL: Record<DesktopSignalKind | "rule", string> = {
   rule: "règle",
   repo_url: "dépôt GitHub relié",
+  repo_host: "site déployé du dépôt",
   repo_title: "dépôt ouvert dans l'éditeur",
   claude_code: "Claude Code sur ce projet",
   calendar: "rendez-vous rattaché",
@@ -236,6 +241,40 @@ export function repoFromUrl(host: string | null, path: string | null): string | 
   return normalizeGitRemote(`${h}/${owner}/${repo}`);
 }
 
+/** Hébergeurs dont le sous-domaine porte le nom du projet déployé. */
+const DEPLOY_HOSTS = [
+  "vercel.app",
+  "netlify.app",
+  "pages.dev",
+  "fly.dev",
+  "onrender.com",
+  "railway.app",
+  "up.railway.app",
+  "herokuapp.com",
+  "web.app",
+  "firebaseapp.com",
+];
+
+/**
+ * Le site est-il le déploiement de ce dépôt ? `paradeos.vercel.app`, ou un
+ * aperçu `paradeos-git-main-equipe.vercel.app` / `paradeos-k3j2h-equipe.vercel.app`
+ * (préfixe accepté seulement pour un nom assez long pour ne pas être banal).
+ */
+export function hostDeploysRepo(host: string | null, remote: string): boolean {
+  if (!host) return false;
+  const h = host.toLowerCase();
+  const suffix = DEPLOY_HOSTS.find((d) => h.endsWith(`.${d}`));
+  if (!suffix) return false;
+  const label =
+    h
+      .slice(0, -suffix.length - 1)
+      .split(".")
+      .pop() ?? "";
+  const base = gitRemoteBasename(remote).toLowerCase();
+  if (base.length < 3) return false;
+  return label === base || (base.length >= 6 && label.startsWith(`${base}-`));
+}
+
 /** Le titre contient-il le nom de dossier du dépôt comme mot entier ? */
 function titleNamesRepo(title: string, remote: string): boolean {
   const base = foldName(gitRemoteBasename(remote));
@@ -258,6 +297,18 @@ export function desktopSignals(
           projectId: r.projectId,
           kind: "repo_url",
           weight: DESKTOP_SIGNAL_WEIGHT.repo_url,
+        });
+      }
+    }
+  }
+
+  if (seg.urlHost) {
+    for (const r of ctx.repos) {
+      if (hostDeploysRepo(seg.urlHost, r.remote)) {
+        out.push({
+          projectId: r.projectId,
+          kind: "repo_host",
+          weight: DESKTOP_SIGNAL_WEIGHT.repo_host,
         });
       }
     }

@@ -4,6 +4,7 @@ import {
   type ClassifierRule,
   classifySegment,
   type DesktopSegment,
+  hostDeploysRepo,
   repoFromUrl,
   ruleMatches,
 } from "./classify";
@@ -118,6 +119,23 @@ describe("indices", () => {
       repos,
     });
     expect(out).toMatchObject({ status: "suggested", projectId: "paradeos" });
+  });
+
+  it("site déployé d'un dépôt relié, aperçus compris", () => {
+    const remote = "github.com/parade/thermigo-landing";
+    expect(hostDeploysRepo("thermigo-landing.vercel.app", remote)).toBe(true);
+    expect(hostDeploysRepo("thermigo-landing-git-main-parade.vercel.app", remote)).toBe(true);
+    expect(hostDeploysRepo("thermigo-landing.example.com", remote)).toBe(false);
+    expect(hostDeploysRepo("autre-thermigo-landing.vercel.app", remote)).toBe(false);
+    const out = classifySegment(seg({ urlHost: "thermigo-landing.vercel.app", urlPath: "/" }), {
+      ...empty,
+      repos,
+    });
+    expect(out).toMatchObject({
+      status: "suggested",
+      projectId: "thermigo",
+      reasons: ["site déployé du dépôt"],
+    });
   });
 
   it("dépôt nommé dans le titre d'un éditeur, pas dans celui d'un navigateur", () => {
