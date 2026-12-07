@@ -28,6 +28,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Diagnostic : `open -n -a "Parade Temps" --args --probe-web-title <bundle id>`
+        // écrit le titre de page lu dans cette app, sans la mettre au premier plan.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--probe-web-title"), i + 1 < args.count {
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: args[i + 1])
+            let page = apps.first.flatMap { state.sampler.webPageTitle(pid: $0.processIdentifier) }
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("parade-temps-probe.txt")
+            try? "\(apps.count) app(s) · ax=\(state.sampler.accessibilityGranted) · \(page ?? "(aucun titre)")"
+                .write(to: out, atomically: true, encoding: .utf8)
+            exit(0)
+        }
         if !state.signedIn || !state.accessibilityGranted { showWindow() }
     }
 

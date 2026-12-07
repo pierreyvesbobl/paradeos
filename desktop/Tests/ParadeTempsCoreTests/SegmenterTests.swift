@@ -79,6 +79,12 @@ final class SegmenterTests: XCTestCase {
         XCTAssertEqual(upserts(seg.pause(at: t0.addingTimeInterval(20))).first?.endedAt, t0.addingTimeInterval(20))
     }
 
+    func testWebTitle() {
+        XCTAssertEqual(WebTitle.pick(windowTitle: "Claude", pageTitle: "État de l'art formation Océa - Claude"), "État de l'art formation Océa - Claude")
+        XCTAssertEqual(WebTitle.pick(windowTitle: "Claude", pageTitle: "claude"), "Claude")
+        XCTAssertEqual(WebTitle.pick(windowTitle: nil, pageTitle: nil), nil)
+    }
+
     func testURLParts() {
         XCTAssertEqual(URLParts.split("https://www.github.com/parade/x/pull/3?token=abc").host, "www.github.com")
         XCTAssertEqual(URLParts.split("https://github.com/parade/x?token=abc").path, "/parade/x")
