@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../../db/client";
 import { meetingParticipants } from "../../db/schema/meeting-participants";
@@ -218,6 +218,100 @@ export async function setMeetingTranscript(args: z.infer<typeof setMeetingTransc
     transcriptLength: transcript.length,
     nextStep: "Appelle `extract_meeting` pour (re)générer résumé et propositions.",
   };
+}
+
+// ---------- WRITE : édition d'une réunion ----------
+
+export const updateMeetingSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string().min(1).max(200).optional(),
+  /** Date (YYYY-MM-DD) ou datetime ISO 8601. */
+  occurredAt: z.string().optional(),
+  /** `null` efface la provenance. */
+  sourceLabel: z.string().max(200).nullable().optional(),
+  /** `null` détache la réunion de son projet. */
+  projectId: z.string().uuid().nullable().optional(),
+  /** Résumé markdown ; `null` l'efface. */
+  summary: z.string().max(100_000).nullable().optional(),
+  addParticipants: z.array(meetingParticipantInputSchema).max(50).optional(),
+  /** Ids de lignes `participants[].id` renvoyées par `get_meeting`. */
+  removeParticipantIds: z.array(z.string().uuid()).max(50).optional(),
+});
+
+/**
+ * Patch partiel d'une réunion : seuls les champs fournis changent. Le
+ * transcript a son propre tool (`set_meeting_transcript`, garde contre
+ * l'écrasement) et les propositions se décident dans Paradeos.
+ *
+ * Détacher un projet à la main laisse `project_auto_at` en place, comme
+ * l'UI : le rattachement auto ne revient pas sur une décision humaine.
+ */
+export async function updateMeeting(args: z.infer<typeof updateMeetingSchema>, ctx: UserContext) {
+  const conn = db();
+  const [meeting] = await conn
+    .select({ id: meetings.id })
+    .from(meetings)
+    .where(eq(meetings.id, args.id))
+    .limit(1);
+  if (!meeting) throw new Error("Meeting introuvable.");
+
+  const patch: Partial<typeof meetings.$inferInsert> = {};
+  if (args.title !== undefined) patch.title = args.title;
+  if (args.occurredAt !== undefined) patch.occurredAt = parseOccurredAt(args.occurredAt);
+  if (args.sourceLabel !== undefined) patch.sourceLabel = args.sourceLabel;
+  if (args.summary !== undefined) patch.summary = args.summary;
+  if (args.projectId !== undefined) {
+    if (args.projectId) {
+      const [p] = await conn
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.id, args.projectId))
+        .limit(1);
+      if (!p) throw new Error(`Projet introuvable : ${args.projectId}.`);
+    }
+    patch.projectId = args.projectId;
+  }
+
+  const adds = args.addParticipants ?? [];
+  const removes = args.removeParticipantIds ?? [];
+  if (Object.keys(patch).length === 0 && adds.length === 0 && removes.length === 0) {
+    throw new Error("Rien à modifier : fournis au moins un champ.");
+  }
+
+  await conn.transaction(async (tx) => {
+    if (Object.keys(patch).length > 0) {
+      await tx
+        .update(meetings)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(meetings.id, args.id));
+    }
+    if (removes.length > 0) {
+      await tx
+        .delete(meetingParticipants)
+        .where(
+          and(eq(meetingParticipants.meetingId, args.id), inArray(meetingParticipants.id, removes)),
+        );
+    }
+    await insertMeetingParticipants(tx, args.id, adds, ctx.userId);
+  });
+
+  const [after] = await conn
+    .select({
+      id: meetings.id,
+      title: meetings.title,
+      occurredAt: meetings.occurredAt,
+      sourceLabel: meetings.sourceLabel,
+      projectId: meetings.projectId,
+      projectName: projects.name,
+      summary: meetings.summary,
+      status: meetings.status,
+    })
+    .from(meetings)
+    .leftJoin(projects, eq(projects.id, meetings.projectId))
+    .where(eq(meetings.id, args.id))
+    .limit(1);
+  const participants = await getMeetingParticipants(conn, args.id);
+  return { ...after, participants };
 }
 
 /** Date de réunion : `YYYY-MM-DD`, datetime ISO, ou maintenant à défaut. */

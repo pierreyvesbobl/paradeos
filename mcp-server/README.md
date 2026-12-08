@@ -128,6 +128,8 @@ préférence pour OAuth.
 - `delete_note` — suppression définitive en deux temps : aperçu sans
   `confirm`, suppression (pièces jointes comprises) avec `confirm=true`
 - `create_meeting` — réunion depuis un transcript collé (+ participants)
+- `update_meeting` — titre, date, provenance, projet, résumé, participants
+  (patch partiel)
 - `set_meeting_transcript` — pose / complète le transcript d'une réunion
   existante (`mode` replace|append ; écraser exige `confirmed`)
 - `extract_meeting` — lance l'extraction LLM (résumé + propositions).

@@ -139,6 +139,8 @@ import {
   updateCoworkingInvoiceSchema,
   updateEntity,
   updateEntitySchema,
+  updateMeeting,
+  updateMeetingSchema,
   updateNote,
   updateNoteSchema,
   updateProject,
@@ -262,6 +264,13 @@ const TOOL_REGISTRY: Record<
       "Pose ou complète le transcript d'une réunion existante. Args : id, transcript, mode? replace|append (défaut replace), confirmed? (obligatoire pour écraser un transcript non vide).",
     schema: setMeetingTranscriptSchema,
     handler: (a) => setMeetingTranscript(a as never),
+  },
+  update_meeting: {
+    write: true,
+    description:
+      "Modifie une réunion (patch partiel, seuls les champs fournis changent). Args : id, title?, occurredAt? (YYYY-MM-DD ou ISO), sourceLabel? (null efface), projectId? (null détache), summary? (markdown, null efface), addParticipants? [{userId|contactId|displayName, role?}], removeParticipantIds? (ids de `get_meeting` → participants[].id). Le transcript passe par `set_meeting_transcript`.",
+    schema: updateMeetingSchema,
+    handler: (a, ctx) => updateMeeting(a as never, ctx as never),
   },
   extract_meeting: {
     write: true,
