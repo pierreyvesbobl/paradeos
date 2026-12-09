@@ -260,7 +260,7 @@ const TOOL_REGISTRY: Record<
   merge_project_milestones: {
     write: true,
     description:
-      "Fusionne deux jalons d'un même projet qui désignent la même facture Dougs (doublon né d'un brouillon finalisé dans Dougs). Le jalon gardé reprend l'id Dougs, la référence, le statut et le paiement du jalon supprimé, mais garde son libellé, son type et son pourcentage ; les avoirs liés suivent. DEUX ÉTAPES : sans confirm, aperçu ; sur accord explicite de l'utilisateur, confirm=true. Garde-fous : même projet, même référence Dougs, le jalon supprimé pointe vers une facture émise réelle et l'id abandonné par le jalon gardé n'en désigne aucune. Args : keepId, removeId, confirm?. `audit_project_milestones` liste les candidats.",
+      "Fusionne deux jalons d'un même projet qui désignent la même facture Dougs (doublon né d'un brouillon finalisé dans Dougs). Le jalon gardé reprend l'id Dougs, la référence, le statut et le paiement du jalon supprimé, mais garde son libellé, son type et son pourcentage ; les avoirs liés suivent. DEUX ÉTAPES : sans confirm, aperçu ; sur accord explicite de l'utilisateur, confirm=true. Garde-fous : même projet, même référence Dougs (un jalon gardé sans référence est admis si son id Dougs est introuvable dans Dougs), le jalon supprimé pointe vers une facture émise réelle et l'id abandonné par le jalon gardé n'en désigne aucune. Args : keepId, removeId, confirm?. `audit_project_milestones` liste les candidats.",
     schema: mergeProjectMilestonesSchema,
     handler: (a, ctx) => mergeProjectMilestones(a as never, ctx),
   },

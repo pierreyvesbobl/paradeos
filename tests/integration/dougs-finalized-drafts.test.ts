@@ -277,6 +277,51 @@ describe("merge_project_milestones", () => {
   });
 });
 
+describe("merge_project_milestones : jalon gardé sans référence Dougs", () => {
+  async function unreferencedPair(keepDougsId: string | null) {
+    const keep = await milestone({
+      label: "Mois test",
+      status: "sent",
+      dougsInvoiceId: keepDougsId,
+    });
+    const remove = await milestone({
+      label: "Solde 100 %",
+      status: "paid",
+      dougsInvoiceId: FINAL,
+      dougsReference: "2026-10-FAC55",
+    });
+    return { keep, remove };
+  }
+
+  it("admis si son id Dougs est introuvable", async () => {
+    const { keep, remove } = await unreferencedPair(uuid(7));
+    const done = await mergeProjectMilestones(
+      { keepId: keep.id, removeId: remove.id, confirm: true },
+      { userId: admin.id },
+    );
+    expect(done).toMatchObject({ merged: true });
+    expect(await get(keep.id)).toMatchObject({
+      label: "Mois test",
+      dougsInvoiceId: FINAL,
+      dougsReference: "2026-10-FAC55",
+      status: "paid",
+    });
+  });
+
+  it("refusé si son id désigne une facture émise, ou s'il n'a aucun id", async () => {
+    const OTHER = uuid(8);
+    finalized.set(OTHER, { id: OTHER, reference: "2026-10-FAC60" });
+    const a = await unreferencedPair(OTHER);
+    await expect(
+      mergeProjectMilestones({ keepId: a.keep.id, removeId: a.remove.id }, { userId: admin.id }),
+    ).rejects.toThrow(/désigne une facture émise/);
+    const b = await unreferencedPair(null);
+    await expect(
+      mergeProjectMilestones({ keepId: b.keep.id, removeId: b.remove.id }, { userId: admin.id }),
+    ).rejects.toThrow(/ni référence ni identifiant/);
+  });
+});
+
 describe("audit_project_milestones", () => {
   it("liste les ids inconnus de Dougs et les références partagées, ignore les brouillons", async () => {
     const stale = await milestone({

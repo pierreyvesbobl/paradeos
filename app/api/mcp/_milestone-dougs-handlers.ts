@@ -49,7 +49,8 @@ export const mergeProjectMilestonesSchema = z.object({
 /**
  * Fusionne deux jalons qui désignent la même facture Dougs.
  *
- * Garde-fous : même projet, même référence Dougs ; le jalon supprimé pointe
+ * Garde-fous : même projet, même référence Dougs (ou aucune sur le jalon
+ * gardé, si son id Dougs est mort) ; le jalon supprimé pointe
  * vers une facture émise bien réelle, et l'id que le jalon gardé abandonne
  * n'en désigne aucune (brouillon finalisé, ou supprimé). Ainsi la fusion ne
  * peut jamais faire perdre le lien vers une vraie facture.
@@ -67,7 +68,19 @@ export async function mergeProjectMilestones(
       "Les deux jalons ne sont pas sur le même projet. Déplace d'abord l'un d'eux (`update_project_milestone` avec projectId).",
     );
   }
-  if (!remove.dougsReference || keep.dougsReference !== remove.dougsReference) {
+  // Un jalon gardé sans référence (brouillon jamais numéroté de notre côté)
+  // est admis si son id Dougs ne désigne plus aucune facture : vérifié plus
+  // bas, avec les autres garde-fous Dougs.
+  const keepUnreferenced = !keep.dougsReference;
+  if (keepUnreferenced && !keep.dougsInvoiceId) {
+    throw new Error(
+      "Le jalon gardé n'a ni référence ni identifiant Dougs : rien ne prouve que c'est la même facture.",
+    );
+  }
+  if (
+    !remove.dougsReference ||
+    (!keepUnreferenced && keep.dougsReference !== remove.dougsReference)
+  ) {
     throw new Error(
       `Références Dougs différentes (${keep.dougsReference ?? "aucune"} / ${remove.dougsReference ?? "aucune"}) : ce ne sont pas deux copies de la même facture.`,
     );
@@ -85,7 +98,9 @@ export async function mergeProjectMilestones(
     const keepLive = await findDougsFinalizedSalesInvoice(ctx.userId, keep.dougsInvoiceId);
     if (keepLive) {
       throw new Error(
-        `Les deux jalons pointent vers des factures émises distinctes (${keep.dougsInvoiceId} et ${remove.dougsInvoiceId}) : pas de fusion possible.`,
+        keepUnreferenced
+          ? `Le jalon gardé n'a pas de référence Dougs et son identifiant ${keep.dougsInvoiceId} désigne une facture émise : rien ne prouve que c'est la même que ${remove.dougsReference}.`
+          : `Les deux jalons pointent vers des factures émises distinctes (${keep.dougsInvoiceId} et ${remove.dougsInvoiceId}) : pas de fusion possible.`,
       );
     }
   }
