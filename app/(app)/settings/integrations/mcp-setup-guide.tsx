@@ -140,19 +140,19 @@ export function McpSetupGuide() {
             list_tasks, list_my_tasks, list_meetings, get_meeting, get_meeting_transcript,
             list_my_time, list_contacts, list_entities, list_notes, get_note, list_emails,
             get_email_thread, list_coworking_contracts, get_coworking_contract,
-            list_coworking_invoices, search_all
+            list_coworking_invoices, audit_project_milestones, search_all
           </li>
           <li>
             <strong>Écriture</strong> (scope <code>mcp:write</code>) : create_task, complete_task,
-            create_project, update_project, add_project_milestone,
-            update_project_milestone, delete_project_milestone, create_contact, update_contact, delete_contact,
-            create_entity, update_entity, delete_entity, log_time, update_time_entries,
-            update_claude_activity, add_note, update_note, delete_note, create_meeting,
-            set_meeting_transcript, update_meeting, extract_meeting, push_project_quote,
-            push_project_milestone_invoice, create_coworking_contract, update_coworking_contract,
-            create_coworking_invoice, update_coworking_invoice, generate_next_coworking_invoice,
-            push_coworking_invoice, send_due_coworking_invoices, update_dougs_invoice_draft,
-            send_document_to_client
+            create_project, update_project, add_project_milestone, update_project_milestone,
+            delete_project_milestone, merge_project_milestones, create_contact, update_contact,
+            delete_contact, create_entity, update_entity, delete_entity, log_time,
+            update_time_entries, update_claude_activity, add_note, update_note, delete_note,
+            create_meeting, set_meeting_transcript, update_meeting, extract_meeting,
+            push_project_quote, push_project_milestone_invoice, create_coworking_contract,
+            update_coworking_contract, create_coworking_invoice, update_coworking_invoice,
+            generate_next_coworking_invoice, push_coworking_invoice, send_due_coworking_invoices,
+            update_dougs_invoice_draft, send_document_to_client
           </li>
           <li>
             <strong>Resources</strong> : <code>paradeos://projects</code>,{" "}

@@ -338,6 +338,25 @@ export async function getDougsSalesInvoice(
   }
 }
 
+/**
+ * Facture **finalisée** seulement, sans repli sur les brouillons : `null` si
+ * l'id n'en désigne pas une. Un brouillon finalisé reste lisible via
+ * `/sales-invoices-drafts/{id}` (figé, avec `salesInvoiceId`) : c'est ce
+ * repli de `getDougsSalesInvoice` qui faisait passer un id périmé pour vivant.
+ */
+export async function findDougsFinalizedSalesInvoice(
+  userId: string,
+  invoiceId: string,
+): Promise<DougsSalesInvoice | null> {
+  try {
+    const res = await dougsFetch(userId, `/companies/{companyId}/sales-invoices/${invoiceId}`);
+    return res.json();
+  } catch (err) {
+    if (err instanceof DougsApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 // ---------- Devis (quotes) ----------
 
 export type DougsSalesInvoiceListItem = {

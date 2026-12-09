@@ -142,10 +142,14 @@ préférence pour OAuth.
 - `list_project_invoices` — devis, jalons, factures libres, avoirs d'un projet
 - `add_project_milestone` — jalon de facturation en brouillon (% du devis
   Dougs / du projet, ou montant HT)
-- `update_project_milestone` — patch partiel ; émis ou payé : échéance et
-  note seulement, brouillon Dougs non resynchronisé (signalé)
+- `update_project_milestone` — patch partiel ; émis ou payé : échéance,
+  note et projet seulement, brouillon Dougs non resynchronisé (signalé)
 - `delete_project_milestone` — brouillon seulement, en deux temps (aperçu,
   puis `confirm=true`)
+- `merge_project_milestones` — fusionne deux jalons sur la même facture Dougs
+  (doublon né d'un brouillon finalisé dans Dougs), en deux temps
+- `audit_project_milestones` — jalons dont l'id Dougs ne désigne aucune
+  facture émise, références partagées par plusieurs jalons
 - `list_coworking_contracts` / `get_coworking_contract` /
   `create_coworking_contract` / `update_coworking_contract`
 - `list_coworking_invoices` / `create_coworking_invoice` /

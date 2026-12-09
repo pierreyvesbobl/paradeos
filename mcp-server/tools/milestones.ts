@@ -182,6 +182,11 @@ export const updateProjectMilestoneSchema = z.object({
   dueDate: dateSchema.nullable().optional(),
   /** `null` efface la note. */
   notes: z.string().trim().max(5000).nullable().optional(),
+  /**
+   * Rattache le jalon à un autre projet. Permis même émis ou payé : ça ne
+   * touche ni la facture ni Dougs, seulement le classement côté Parade OS.
+   */
+  projectId: z.string().uuid().optional(),
 });
 
 /** Champs qui changent la facture elle-même — figés une fois émise. */
@@ -204,8 +209,13 @@ export async function updateProjectMilestone(args: z.infer<typeof updateProjectM
   if (args.vatRate !== undefined) patch.vatRate = String(args.vatRate);
   if (args.dueDate !== undefined) patch.dueDate = args.dueDate;
   if (args.notes !== undefined) patch.notes = args.notes;
+  if (args.projectId !== undefined && args.projectId !== row.projectId) {
+    const target = await resolveProject(conn, { projectId: args.projectId });
+    patch.projectId = target.id;
+  }
+  const projectId = patch.projectId ?? row.projectId;
   if (args.amountHt !== undefined || args.percent != null) {
-    const base = row.projectId ? await projectValueHt(conn, row.projectId) : null;
+    const base = projectId ? await projectValueHt(conn, projectId) : null;
     const resolved = resolveAmount({ amountHt: args.amountHt, percent: args.percent }, base);
     patch.amountHt = resolved.amountHt.toFixed(2);
     patch.milestonePercent = resolved.percent;
