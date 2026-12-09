@@ -16,15 +16,14 @@ import {
   DougsApiError,
   DougsAuthError,
   getDougsQuote,
-  getDougsSalesInvoice,
   pickDougsHt,
   pickDougsIssuedAt,
-  pickDougsPaidAt,
   pickDougsReference,
   pickDougsStatus,
   pickDougsTtc,
   pickDougsVat,
 } from "@/lib/dougs/client";
+import { syncDougsSalesInvoiceRow } from "@/lib/dougs/sync-sales-invoice";
 
 /**
  * Traitement par lots : chaque run ne prend que les N devis et N
@@ -73,6 +72,10 @@ type Stats = {
   quotesUpdated: number;
   invoicesChecked: number;
   invoicesUpdated: number;
+  /** Brouillons finalisés dans Dougs, redirigés vers la facture émise. */
+  invoicesRepointed: number;
+  /** Brouillons finalisés dont la facture est déjà portée par une autre ligne. */
+  duplicates: string[];
   errors: string[];
 };
 
@@ -147,33 +150,19 @@ async function syncForUser(userId: string, stats: Stats): Promise<void> {
     if (!r.dougsInvoiceId) continue;
     stats.invoicesChecked++;
     try {
-      const i = await getDougsSalesInvoice(userId, r.dougsInvoiceId);
-      const paidAt = pickDougsPaidAt(i);
-      const dougsStatus = pickDougsStatus(i);
-      // Dougs sales-invoice expose paymentStatus: "draft"|"waiting"|"paid"|"late".
-      // On considère "paid" peu importe que paidAt soit set ou non.
-      const isPaidDougs = (dougsStatus ?? "").toLowerCase() === "paid" || paidAt !== null;
-      await conn
-        .update(invoices)
-        .set({
-          dougsReference: pickDougsReference(i),
-          dougsStatus,
-          dougsTotalHt: toNumeric(pickDougsHt(i)),
-          dougsTotalVat: toNumeric(pickDougsVat(i)),
-          dougsTotalTtc: toNumeric(pickDougsTtc(i)),
-          dougsIssuedAt: toDate(pickDougsIssuedAt(i)),
-          dougsPaidAt: toDate(paidAt),
-          dougsSyncedAt: new Date(),
-          status: isPaidDougs ? "paid" : r.status,
-          // Dougs est la source de vérité pour paid_at : on copie sa
-          // valeur (null si Dougs ne l'a pas, ce qui sera visible côté
-          // UI comme "Payé — date inconnue"). On ne fabrique pas de
-          // date par "now()" car ça masquerait l'écart.
-          paidAt: toDate(paidAt),
-          updatedAt: new Date(),
-        })
-        .where(eq(invoices.id, r.id));
-      stats.invoicesUpdated++;
+      const out = await syncDougsSalesInvoiceRow(conn, userId, {
+        id: r.id,
+        dougsInvoiceId: r.dougsInvoiceId,
+        status: r.status,
+      });
+      if (out.kind === "duplicate") {
+        stats.duplicates.push(
+          `invoice ${r.id}: brouillon finalisé en ${out.finalizedId}, déjà porté par ${out.twinId}`,
+        );
+      } else {
+        stats.invoicesUpdated++;
+        if (out.repointedFrom) stats.invoicesRepointed++;
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "unknown";
       stats.errors.push(`invoice ${r.id}: ${msg}`);
@@ -193,6 +182,8 @@ export async function GET(request: Request) {
     quotesUpdated: 0,
     invoicesChecked: 0,
     invoicesUpdated: 0,
+    invoicesRepointed: 0,
+    duplicates: [],
     errors: [],
   };
 

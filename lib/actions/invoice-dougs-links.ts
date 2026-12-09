@@ -30,10 +30,12 @@ import {
   pickDougsHt,
   pickDougsIssuedAt,
   pickDougsPaidAt,
+  pickDougsReference,
   pickDougsStatus,
   pickDougsTtc,
   pickDougsVat,
 } from "@/lib/dougs/client";
+import { syncDougsSalesInvoiceRow } from "@/lib/dougs/sync-sales-invoice";
 
 // =====================================================================
 // Lien Dougs sur une facture existante (sale invoice ou quote)
@@ -167,6 +169,7 @@ export const refreshInvoiceDougs = action(
         kind: invoices.kind,
         dougsInvoiceId: invoices.dougsInvoiceId,
         dougsQuoteId: invoices.dougsQuoteId,
+        status: invoices.status,
         projectId: invoices.projectId,
         coworkingContractId: invoices.coworkingContractId,
       })
@@ -197,28 +200,16 @@ export const refreshInvoiceDougs = action(
           .where(eq(invoices.id, input.invoiceId));
       } else {
         if (!inv.dougsInvoiceId) throw new Error("Pas de facture Dougs liée.");
-        const i = await getDougsSalesInvoice(user.id, inv.dougsInvoiceId);
-        const paid = pickDougsPaidAt(i);
-        const dougsStatus = pickDougsStatus(i);
-        const isPaidDougs = isDougsInvoicePaid(dougsStatus, paid);
-        await conn
-          .update(invoices)
-          .set({
-            dougsReference: i.reference ?? null,
-            dougsStatus,
-            dougsTotalHt: toNumeric(pickDougsHt(i)),
-            dougsTotalVat: toNumeric(pickDougsVat(i)),
-            dougsTotalTtc: toNumeric(pickDougsTtc(i)),
-            dougsIssuedAt: toDate(pickDougsIssuedAt(i)),
-            dougsPaidAt: toDate(paid),
-            dougsSyncedAt: new Date(),
-            // Dougs paymentStatus="paid" OU paidAt présent → on bascule.
-            status: isPaidDougs ? "paid" : "sent",
-            // Dougs est source de vérité pour paid_at.
-            paidAt: toDate(paid),
-            updatedAt: new Date(),
-          })
-          .where(eq(invoices.id, input.invoiceId));
+        const out = await syncDougsSalesInvoiceRow(conn, user.id, {
+          id: input.invoiceId,
+          dougsInvoiceId: inv.dougsInvoiceId,
+          status: inv.status,
+        });
+        if (out.kind === "duplicate") {
+          throw new Error(
+            "Ce brouillon a été finalisé dans Dougs, mais la facture émise est déjà liée à une autre ligne : fusionne les deux jalons (outil MCP merge_project_milestones).",
+          );
+        }
       }
     } catch (err) {
       if (err instanceof DougsAuthError) throw err;
@@ -248,6 +239,7 @@ export const refreshAllDougsLinks = action(z.object({}), async ({ user }) => {
       kind: invoices.kind,
       dougsInvoiceId: invoices.dougsInvoiceId,
       dougsQuoteId: invoices.dougsQuoteId,
+      status: invoices.status,
     })
     .from(invoices)
     .where(isNotNull(invoices.dougsInvoiceId));
@@ -267,27 +259,17 @@ export const refreshAllDougsLinks = action(z.object({}), async ({ user }) => {
   for (const r of rows) {
     if (!r.dougsInvoiceId) continue;
     try {
-      const inv = await getDougsSalesInvoice(user.id, r.dougsInvoiceId);
-      const paid = pickDougsPaidAt(inv);
-      const dougsStatus = pickDougsStatus(inv);
-      const isPaidDougs = isDougsInvoicePaid(dougsStatus, paid);
-      await conn
-        .update(invoices)
-        .set({
-          dougsReference: inv.reference ?? null,
-          dougsStatus,
-          dougsTotalHt: toNumeric(pickDougsHt(inv)),
-          dougsTotalVat: toNumeric(pickDougsVat(inv)),
-          dougsTotalTtc: toNumeric(pickDougsTtc(inv)),
-          dougsIssuedAt: toDate(pickDougsIssuedAt(inv)),
-          dougsPaidAt: toDate(paid),
-          dougsSyncedAt: new Date(),
-          // Sync status local : Dougs source de vérité pour "payé".
-          status: isPaidDougs ? "paid" : undefined,
-          paidAt: isPaidDougs ? toDate(paid) : undefined,
-          updatedAt: new Date(),
-        })
-        .where(eq(invoices.id, r.id));
+      const out = await syncDougsSalesInvoiceRow(conn, user.id, {
+        id: r.id,
+        dougsInvoiceId: r.dougsInvoiceId,
+        status: r.status,
+      });
+      if (out.kind === "duplicate") {
+        errors.push(
+          `invoice ${r.id}: brouillon finalisé en ${out.finalizedId}, déjà porté par ${out.twinId} — à fusionner`,
+        );
+        continue;
+      }
       updated++;
     } catch (err) {
       if (err instanceof DougsAuthError) throw err;
@@ -478,6 +460,34 @@ export const linkProjectAsNewMilestone = action(
         throw new Error(`Facture Dougs : ${err.message}`);
       }
       throw err;
+    }
+
+    // Pas de doublon : la facture est peut-être déjà celle d'un jalon du
+    // projet. Soit par son id (déjà liée), soit par sa référence — cas d'un
+    // brouillon poussé par Parade OS puis finalisé dans Dougs, que le jalon
+    // d'origine désigne encore par l'id du brouillon. On le rattache alors au
+    // lieu d'en créer un second.
+    const existing = await findProjectMilestoneForDougsInvoice(conn, {
+      projectId: input.projectId,
+      dougsId,
+      reference: pickDougsReference(invoice),
+    });
+    if (existing) {
+      if (existing.dougsInvoiceId !== dougsId) {
+        await syncDougsSalesInvoiceRow(conn, user.id, {
+          id: existing.id,
+          dougsInvoiceId: dougsId,
+          // La facture Dougs est émise : un jalon resté brouillon ne l'est plus.
+          status: existing.status === "draft" ? "sent" : existing.status,
+        });
+      }
+      revalidatePath(`/projets/${input.projectId}`);
+      revalidatePath("/compta");
+      return {
+        reference: pickDougsReference(invoice),
+        milestoneLabel: existing.label,
+        milestoneId: existing.id,
+      };
     }
 
     const dougsAmount = pickDougsHt(invoice) ?? pickDougsTtc(invoice);
@@ -806,3 +816,33 @@ export const moveInvoiceDougsLink = action(
     return { ok: true as const };
   },
 );
+
+/**
+ * Jalon du projet qui porte déjà cette facture Dougs : par son id, sinon par
+ * sa référence (brouillon finalisé dont le jalon garde l'id périmé).
+ */
+async function findProjectMilestoneForDougsInvoice(
+  conn: Awaited<ReturnType<typeof db>>,
+  args: { projectId: string; dougsId: string; reference: string | null },
+) {
+  const cols = {
+    id: invoices.id,
+    label: invoices.label,
+    status: invoices.status,
+    dougsInvoiceId: invoices.dougsInvoiceId,
+  };
+  const scope = and(eq(invoices.projectId, args.projectId), eq(invoices.kind, "milestone"));
+  const [byId] = await conn
+    .select(cols)
+    .from(invoices)
+    .where(and(scope, eq(invoices.dougsInvoiceId, args.dougsId)))
+    .limit(1);
+  if (byId) return byId;
+  if (!args.reference) return null;
+  const [byRef] = await conn
+    .select(cols)
+    .from(invoices)
+    .where(and(scope, eq(invoices.dougsReference, args.reference)))
+    .limit(1);
+  return byRef ?? null;
+}
