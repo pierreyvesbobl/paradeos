@@ -144,7 +144,8 @@ export function McpSetupGuide() {
           </li>
           <li>
             <strong>Écriture</strong> (scope <code>mcp:write</code>) : create_task, complete_task,
-            create_project, update_project, create_contact, update_contact, delete_contact,
+            create_project, update_project, add_project_milestone,
+            update_project_milestone, delete_project_milestone, create_contact, update_contact, delete_contact,
             create_entity, update_entity, delete_entity, log_time, update_time_entries,
             update_claude_activity, add_note, update_note, delete_note, create_meeting,
             set_meeting_transcript, update_meeting, extract_meeting, push_project_quote,

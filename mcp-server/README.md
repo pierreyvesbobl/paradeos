@@ -140,6 +140,12 @@ préférence pour OAuth.
 
 ### Facturation (scope `mcp:write` pour les écritures)
 - `list_project_invoices` — devis, jalons, factures libres, avoirs d'un projet
+- `add_project_milestone` — jalon de facturation en brouillon (% du devis
+  Dougs / du projet, ou montant HT)
+- `update_project_milestone` — patch partiel ; émis ou payé : échéance et
+  note seulement, brouillon Dougs non resynchronisé (signalé)
+- `delete_project_milestone` — brouillon seulement, en deux temps (aperçu,
+  puis `confirm=true`)
 - `list_coworking_contracts` / `get_coworking_contract` /
   `create_coworking_contract` / `update_coworking_contract`
 - `list_coworking_invoices` / `create_coworking_invoice` /

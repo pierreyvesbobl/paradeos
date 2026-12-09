@@ -46,6 +46,8 @@ import {
 import {
   addNote,
   addNoteSchema,
+  addProjectMilestone,
+  addProjectMilestoneSchema,
   completeTask,
   completeTaskSchema,
   createContact,
@@ -68,6 +70,8 @@ import {
   deleteEntitySchema,
   deleteNote,
   deleteNoteSchema,
+  deleteProjectMilestone,
+  deleteProjectMilestoneSchema,
   generateNextCoworkingInvoice,
   generateNextCoworkingInvoiceSchema,
   getCoworkingContract,
@@ -144,6 +148,8 @@ import {
   updateNote,
   updateNoteSchema,
   updateProject,
+  updateProjectMilestone,
+  updateProjectMilestoneSchema,
   updateProjectSchema,
   updateTimeEntries,
   updateTimeEntriesSchema,
@@ -223,6 +229,27 @@ const TOOL_REGISTRY: Record<
       "Historique de facturation d'un projet : devis (kind=quote), jalons (kind=milestone), factures libres (kind=one_off), avoirs (kind=credit_note). Filtres : kind, status (draft/sent/accepted/refused/paid). Inclut le snapshot Dougs (ID, référence, statut, totaux). Projet par `projectId` ou `projectName` (fuzzy).",
     schema: listProjectInvoicesSchema,
     handler: (a) => listProjectInvoices(a as never),
+  },
+  add_project_milestone: {
+    write: true,
+    description:
+      "Ajoute un jalon de facturation (brouillon) à un projet. Args : projectId ou projectName, type acompte|intermediaire|solde, percent? (du devis Dougs, sinon montant du projet, sinon budget) ou amountHt? (€ HT, prioritaire), label? (défaut « Acompte 40 % »…), vatRate? (défaut 0.2), dueDate? YYYY-MM-DD, notes?. Ne crée rien dans Dougs : enchaîne avec `push_project_milestone_invoice`.",
+    schema: addProjectMilestoneSchema,
+    handler: (a, ctx) => addProjectMilestone(a as never, ctx as never),
+  },
+  update_project_milestone: {
+    write: true,
+    description:
+      "Modifie un jalon de facturation (patch partiel). Args : id (cf. `list_project_invoices` kind=milestone), type?, label?, percent? (recalcule le montant ; null = montant libre), amountHt?, vatRate?, dueDate? (null efface), notes? (null efface). Jalon émis ou payé : seuls dueDate et notes changent. Si un brouillon Dougs existe, il n'est pas mis à jour (la réponse le signale).",
+    schema: updateProjectMilestoneSchema,
+    handler: (a) => updateProjectMilestone(a as never),
+  },
+  delete_project_milestone: {
+    write: true,
+    description:
+      "Supprime un jalon de facturation en brouillon. DEUX ÉTAPES. 1) Sans confirm : aperçu (montant, brouillon Dougs éventuel), rien n'est supprimé. 2) Montre-le à l'utilisateur et, sur son accord explicite, rappelle avec confirm=true. Refusé pour un jalon émis ou payé (il faut un avoir). Args : id, confirm?.",
+    schema: deleteProjectMilestoneSchema,
+    handler: (a) => deleteProjectMilestone(a as never),
   },
   list_tasks: {
     description: "Liste les tâches avec filtres.",
