@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { decideProject, participantSignals, taskSignals, titleSignals } from "./project-signals";
+import {
+  decideProject,
+  MEETING_DOMINANCE,
+  participantSignals,
+  taskSignals,
+  titleSignals,
+} from "./project-signals";
 
 const gpas = {
   id: "gpas",
@@ -79,11 +85,40 @@ describe("decideProject", () => {
       ]),
     ).toBeNull();
     expect(
-      decideProject([
-        ...taskSignals(["gpas", "gpas", "gpas", "geek"]),
-        ...participantSignals([["gpas"]]),
-        { projectId: "geek", kind: "title_entity", weight: 0.5 },
-      ]),
+      decideProject(
+        [
+          ...taskSignals(["gpas", "gpas", "gpas", "geek"]),
+          ...participantSignals([["gpas"]]),
+          { projectId: "geek", kind: "title_entity", weight: 0.5 },
+        ],
+        MEETING_DOMINANCE,
+      ),
+    ).toBeNull();
+  });
+
+  it("un projet client nettement en tête l'emporte sur un homonyme d'un seul mot", () => {
+    // « Formation Océa » : le projet client cumule titre + client + tâches,
+    // un projet interne « Formation » n'a que le mot du titre.
+    const signals = [
+      { projectId: "ocea", kind: "title_project" as const, weight: 0.8 },
+      { projectId: "ocea", kind: "title_entity" as const, weight: 0.6 },
+      { projectId: "ocea", kind: "tasks" as const, weight: 0.5 },
+      { projectId: "formation", kind: "title_project" as const, weight: 0.8 },
+    ];
+    expect(decideProject(signals)).toBeNull();
+    expect(decideProject(signals, MEETING_DOMINANCE)?.projectId).toBe("ocea");
+  });
+
+  it("la dominance exige un indice client chez le vainqueur", () => {
+    expect(
+      decideProject(
+        [
+          { projectId: "a", kind: "title_project", weight: 0.8 },
+          { projectId: "a", kind: "tasks", weight: 0.5 },
+          { projectId: "b", kind: "title_project", weight: 0.6 },
+        ],
+        MEETING_DOMINANCE,
+      ),
     ).toBeNull();
   });
 });

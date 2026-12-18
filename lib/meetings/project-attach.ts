@@ -9,6 +9,7 @@ import { projectContacts } from "@/db/schema/project-contacts";
 import { projects } from "@/db/schema/projects";
 import {
   decideProject,
+  MEETING_DOMINANCE,
   type NamedProject,
   type ProjectDecision,
   type ProjectSignal,
@@ -137,7 +138,10 @@ export async function attachMeetingIfConfident(
     .where(eq(meetings.id, meetingId))
     .limit(1);
   if (!m || m.projectId || m.autoAt) return null;
-  const decision = decideProject(await gatherMeetingProjectSignals(conn, meetingId, extra));
+  const decision = decideProject(
+    await gatherMeetingProjectSignals(conn, meetingId, extra),
+    MEETING_DOMINANCE,
+  );
   await conn
     .update(meetings)
     .set(

@@ -48,6 +48,22 @@ export const ATTACH_MIN_SCORE = 0.8;
 /** Au-delà, un second projet fait de la réunion une réunion transverse. */
 export const RIVAL_MAX_SCORE = 0.3;
 
+/**
+ * Exception au rival : un projet qui pèse au moins `ratio` fois le second
+ * et porte un indice propre au client (`kinds`) l'emporte quand même. Cas
+ * type : « Formation Océa » touche « Groupe Océa - Formation » par le
+ * titre, le client et les tâches (1,9), mais aussi un projet interne
+ * nommé « Formation » par le seul mot du titre (0,8). Le second n'a aucun
+ * indice client : ce n'est pas une réunion transverse.
+ */
+export type DominanceRule<K extends string> = { ratio: number; kinds: K[] };
+
+/** Règle de dominance des réunions : deux fois le rival, et le client nommé ou présent. */
+export const MEETING_DOMINANCE: DominanceRule<ProjectSignalKind> = {
+  ratio: 2,
+  kinds: ["named", "title_entity", "participants"],
+};
+
 export type ProjectDecision<K extends string = ProjectSignalKind> = {
   projectId: string;
   score: number;
@@ -56,6 +72,7 @@ export type ProjectDecision<K extends string = ProjectSignalKind> = {
 
 export function decideProject<K extends string>(
   signals: ProjectSignal<K>[],
+  dominance?: DominanceRule<K>,
 ): ProjectDecision<K> | null {
   // Un même type d'indice ne compte qu'une fois par projet.
   const byProject = new Map<string, Map<K, number>>();
@@ -73,7 +90,13 @@ export function decideProject<K extends string>(
     .sort((a, b) => b.score - a.score);
   const [top, second] = ranked;
   if (!top || top.score < ATTACH_MIN_SCORE - 1e-9) return null;
-  if (second && second.score > RIVAL_MAX_SCORE + 1e-9) return null;
+  if (second && second.score > RIVAL_MAX_SCORE + 1e-9) {
+    const dominates =
+      dominance !== undefined &&
+      top.score + 1e-9 >= dominance.ratio * second.score &&
+      top.reasons.some((k) => dominance.kinds.includes(k));
+    if (!dominates) return null;
+  }
   return {
     projectId: top.projectId,
     score: Math.round(top.score * 100) / 100,
